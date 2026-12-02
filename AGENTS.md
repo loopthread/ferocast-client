@@ -4,7 +4,7 @@ Kotlin Multiplatform + Compose Multiplatform client for a Ferocast server, shipp
 
 ## Build and test
 
-Commands below use `.\gradlew.bat` (Windows); use `./gradlew` on macOS/Linux. JDK 21 is pinned in `gradle/gradle-daemon-jvm.properties` (auto-provisioned via foojay). Gradle 9.5.1, configuration cache on, `org.gradle.workers.max=1`.
+Commands below use `.\gradlew.bat` (Windows); use `./gradlew` on macOS/Linux. JDK 21 is pinned in `gradle/gradle-daemon-jvm.properties` (auto-provisioned via foojay). Gradle 9.9.3, configuration cache on, `org.gradle.workers.max=1`.
 
 - `.\gradlew.bat :shared:jvmTest` — the only automated test suite. Runs `commonTest` + `jvmTest`, including Compose UI tests. CI wraps it in `xvfb-run` on Linux.
 - Single test: `.\gradlew.bat :shared:jvmTest --tests "io.github.loopthread.ferocastclient.util.UtilsTest"`.
