@@ -344,6 +344,45 @@ class MediaDetailViewModelTest {
     }
 
     @Test
+    fun searchResultsAreSortedBySeedersThenPeersAcrossIndexers() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/tmdb/details" -> json(MediaDetails(id = 42, mediaType = "movie", title = "Example"))
+                "/api/v1/media/by_tmdb" -> respond("null", HttpStatusCode.OK, jsonHeaders)
+                "/api/v1/torznab/search" -> json(
+                    listOf(
+                        TorznabResult("Low from A", "magnet:a1", "A", peers = 40, seeders = 2, size = 900),
+                        TorznabResult("High from B", "magnet:b1", "B", peers = 10, seeders = 50, size = 100),
+                        TorznabResult("Peer tie B", "magnet:b2", "B", peers = 30, seeders = 5, size = 200),
+                        TorznabResult("Peer tie A", "magnet:a2", "A", peers = 30, seeders = 5, size = 400),
+                        TorznabResult("No counts", "magnet:c1", "C"),
+                    )
+                )
+                else -> unexpected(request.url.encodedPath)
+            }
+        }
+        val container = testContainer(engine)
+        val viewModel = MediaDetailViewModel(container, null, 42, "movie")
+        try {
+            advanceUntilIdle()
+            viewModel.onSearchQueryChange("Example")
+            viewModel.runSearch()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("High from B", "Peer tie A", "Peer tie B", "Low from A", "No counts"),
+                viewModel.state.value.searchResults.map { it.title },
+            )
+            assertNull(viewModel.state.value.searchError)
+        } finally {
+            viewModel.viewModelScope.cancel()
+            container.close()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun failedLinkRefreshRetriesRefreshWithoutRelinking() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         var linkRequests = 0

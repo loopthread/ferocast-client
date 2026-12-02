@@ -418,7 +418,7 @@ class MediaDetailViewModel(
             try {
                 val results = container.api.torznabSearch(query)
                 if (!isActive || generation != searchGeneration) return@launch
-                _state.update { it.copy(searching = false, searchResults = results) }
+                _state.update { it.copy(searching = false, searchResults = results.sortedByHealth()) }
             } catch (e: CancellationException) {
                 if (generation == searchGeneration) {
                     _state.update {
@@ -785,6 +785,18 @@ class MediaDetailViewModel(
 
 private fun normalizeWhitespace(value: String): String =
     value.trim().replace(Regex("\\s+"), " ")
+
+/**
+ * Orders Torznab results by swarm health instead of indexer grouping, so strong swarms surface
+ * first regardless of which indexer reported them. Unknown counts sort last; ties keep the
+ * server's ordering.
+ */
+internal fun List<TorznabResult>.sortedByHealth(): List<TorznabResult> =
+    sortedWith(
+        compareByDescending<TorznabResult> { it.seeders ?: -1L }
+            .thenByDescending { it.peers ?: -1L }
+            .thenByDescending { it.size ?: -1L },
+    )
 
 private fun errorMessage(error: Exception, fallback: String): String =
     error.message?.takeIf { it.isNotBlank() } ?: fallback
