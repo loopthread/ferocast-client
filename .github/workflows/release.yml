@@ -1,0 +1,287 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Validate tag against project versions
+        id: meta
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          repo_version="$(sed -n 's/^ferocast.version=//p' gradle.properties | tr -d '\r')"
+          repo_code="$(sed -n 's/^ferocast.versionCode=//p' gradle.properties | tr -d '\r')"
+          ios_version="$(sed -n 's/^MARKETING_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
+          ios_code="$(sed -n 's/^CURRENT_PROJECT_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
+
+          if [[ -z "$version" || "$version" != "$repo_version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match ferocast.version=$repo_version in gradle.properties"
+            exit 1
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not a SemVer version"
+            exit 1
+          fi
+          if [[ "$version" != "$ios_version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match MARKETING_VERSION=$ios_version in iosApp/Configuration/Config.xcconfig"
+            exit 1
+          fi
+          if [[ "$repo_code" != "$ios_code" ]]; then
+            echo "::error::ferocast.versionCode=$repo_code does not match CURRENT_PROJECT_VERSION=$ios_code in iosApp/Configuration/Config.xcconfig"
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      - name: Run shared JVM tests
+        run: xvfb-run -a bash ./gradlew :shared:jvmTest --stacktrace
+
+  android:
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Validate release signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=()
+          if [[ -z "$KEYSTORE_BASE64" ]]; then missing+=("ANDROID_KEYSTORE_BASE64"); fi
+          if [[ -z "$STORE_PASSWORD" ]]; then missing+=("ANDROID_KEYSTORE_PASSWORD"); fi
+          if [[ -z "$KEY_ALIAS" ]]; then missing+=("ANDROID_KEY_ALIAS"); fi
+          if [[ -z "$KEY_PASSWORD" ]]; then missing+=("ANDROID_KEY_PASSWORD"); fi
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required repository secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | tr -d '\r' | base64 --decode > "$RUNNER_TEMP/release.keystore"
+
+      - name: Build Android and TV APKs
+        env:
+          FEROCAST_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          FEROCAST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FEROCAST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          FEROCAST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash ./gradlew :androidApp:assembleRelease :tvApp:assembleRelease --stacktrace
+
+      - name: Collect APKs
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p dist
+          phone="$(find androidApp/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*unsigned*' | head -n1)"
+          tv="$(find tvApp/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*unsigned*' | head -n1)"
+          if [[ -z "$phone" || -z "$tv" ]]; then
+            echo "::error::Signed APK outputs were not found"
+            exit 1
+          fi
+          cp "$phone" "dist/FerocastClient-${VERSION}-android.apk"
+          cp "$tv" "dist/FerocastTV-${VERSION}-android.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+
+  desktop:
+    needs: [prepare, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        # jpackage installers are host-OS specific; macOS is built for both arches.
+        include:
+          - os: ubuntu-latest
+            task: packageDeb
+            asset: linux-x64.deb
+          - os: windows-latest
+            task: packageMsi
+            asset: windows-x64.msi
+          - os: macos-15
+            task: packageDmg
+            asset: macos-arm64.dmg
+          - os: macos-15-intel
+            task: packageDmg
+            asset: macos-x64.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fakeroot
+
+      - name: Ensure WiX Toolset
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset --no-progress -y
+          }
+
+      - name: Build desktop installer
+        run: bash ./gradlew :desktopApp:${{ matrix.task }} --stacktrace
+
+      - name: Collect installer
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p dist
+          installer="$(find desktopApp/build/compose/binaries/main -type f \( -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \) | head -n1)"
+          if [[ -z "$installer" ]]; then
+            echo "::error::Desktop installer output was not found"
+            exit 1
+          fi
+          cp "$installer" "dist/FerocastClient-${VERSION}-${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.asset }}
+          path: dist/*
+          if-no-files-found: error
+
+  ios:
+    needs: [prepare, test]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build unsigned iOS archive
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/FerocastClient.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            VALIDATE_PRODUCT=NO \
+            archive
+
+      - name: Package sideloadable IPA
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          app="$RUNNER_TEMP/FerocastClient.xcarchive/Products/Applications/Ferocast Client.app"
+          if [[ ! -d "$app" ]]; then
+            echo "::error::The unsigned iOS app was not produced"
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/Payload"
+          mkdir -p "$RUNNER_TEMP/Payload" dist
+          cp -R "$app" "$RUNNER_TEMP/Payload/"
+          (cd "$RUNNER_TEMP" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/dist/FerocastClient-${VERSION}-ios.ipa")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, test, android, desktop, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          ls -l dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            args=(--title "Ferocast Client $VERSION" --generate-notes)
+            if [[ "$PRERELEASE" == "true" ]]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$TAG" dist/* "${args[@]}"
+          fi

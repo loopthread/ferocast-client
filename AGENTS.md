@@ -1,0 +1,47 @@
+# Ferocast Client
+
+Kotlin Multiplatform + Compose Multiplatform client for a Ferocast server, shipped as four apps: Android phone, Android TV, desktop JVM, and iOS. User docs live in `README.md`; CI is in `.github/workflows`.
+
+## Build and test
+
+Commands below use `.\gradlew.bat` (Windows); use `./gradlew` on macOS/Linux. JDK 21 is pinned in `gradle/gradle-daemon-jvm.properties` (auto-provisioned via foojay). Gradle 9.5.1, configuration cache on, `org.gradle.workers.max=1`.
+
+- `.\gradlew.bat :shared:jvmTest` — the only automated test suite. Runs `commonTest` + `jvmTest`, including Compose UI tests. CI wraps it in `xvfb-run` on Linux.
+- Single test: `.\gradlew.bat :shared:jvmTest --tests "io.github.loopthread.ferocastclient.util.UtilsTest"`.
+- Android builds: `:androidApp:assembleDebug`, `:tvApp:assembleDebug` (install with the matching `installDebug`; `local.properties` must point at an SDK).
+- Desktop run: `:desktopApp:run`. Installers: `:desktopApp:packageDeb`, `:packageMsi`, `:packageDmg`. Pass `-Pferocast.packagingJdkHome=...` to pin the JDK used by jlink/jpackage (needed for per-architecture macOS slices).
+- iOS: open `iosApp/iosApp.xcodeproj` on macOS; its build phase runs `:shared:embedAndSignAppleFrameworkForXcode`. A shared `iosApp` scheme is checked in, so `xcodebuild -scheme iosApp` works. Targets are `iosArm64` and `iosSimulatorArm64` only (no Intel simulator). Set `TEAM_ID` in `iosApp/Configuration/Config.xcconfig` to sign.
+
+No ktlint, detekt, or formatter is configured; follow Kotlin official style.
+
+## Architecture
+
+- `shared/src/commonMain` contains all Compose screens, viewmodels, navigation, API client, and updater. Platform modules are thin launchers.
+- Each launcher creates `AppContainer(TokenStorage())` and calls `FerocastApp(container, PlatformUiConfig(...))`. Playback UI is injected through the `legacyContent` slot, which is how Media3 (Android/TV) and AVPlayer (iOS) stay platform-specific. Desktop leaves `supportsInAppPlayback = false`, so Player shows `UnmigratedScreen`.
+- `AppContainer` is the service locator: Ktor `FerocastApi`, token/server-URL/session state, playback progress. Default server URL is `http://127.0.0.1:8090`; Android permits cleartext traffic for it.
+- Platform capabilities use `expect`/`actual` in `shared/src/{androidMain,iosMain,jvmMain}` (storage, updater, `openUrl`, `PlatformBackHandler`, system bars, file picker). A new `expect` needs actuals for all three targets.
+- `PlayerScreen.kt` is duplicated in `androidApp` and `tvApp` and has diverged: the TV version adds D-pad/focus handling and track selection. Update both deliberately.
+- `AppDestination.Player` intentionally carries only `hash` + `fileIndex`, never a token-bearing stream URL; resolve `api.streamUrl(...)` at render time.
+
+## Tests
+
+- Viewmodel tests use Ktor `MockEngine` via `testContainer(...)` (`shared/src/jvmTest/.../TestAppContainer.kt`).
+- Coroutine tests use `runMainTest` (`MainDispatcherRule.kt`) to install `Dispatchers.Main`.
+- Put cross-platform tests in `commonTest`; put JVM/Compose-UI tests in `jvmTest`.
+
+## CI and releases
+
+- `ci.yml` runs `:shared:jvmTest` on pushes to `main` and on pull requests.
+- `release.yml` runs on `v*` tags and refuses to build unless the tag matches `ferocast.version` plus `MARKETING_VERSION`, and `ferocast.versionCode` matches `CURRENT_PROJECT_VERSION` in `iosApp/Configuration/Config.xcconfig`.
+- Tag builds produce: phone APK, TV APK, Windows MSI, Linux DEB, macOS DMG for arm64 and x64, and an unsigned device IPA. A final job creates the GitHub Release and uploads all assets.
+- Android signing secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The build fails if any is missing.
+- The IPA is unsigned so Sideloadly/AltStore can re-sign it; it is not directly installable as-is.
+- Release asset names are load-bearing: the phone matcher takes APKs without "tv", the TV matcher requires "tv", and desktop installers use `.msi`/`.dmg`/`.deb` with an architecture suffix.
+
+## Versioning
+
+- `ferocast.version` and `ferocast.versionCode` in `gradle.properties` feed every app and desktop package. Bump both together, and keep `MARKETING_VERSION` (plus `CURRENT_PROJECT_VERSION`) in `iosApp/Configuration/Config.xcconfig` in sync.
+- `JvmBuildConfig.kt` is generated from `shared/src/jvmMain/templates/JvmBuildConfig.kt.template`; edit the template, not generated files.
+- Android release signing activates only when all four `FEROCAST_KEYSTORE_PATH`, `FEROCAST_KEYSTORE_PASSWORD`, `FEROCAST_KEY_ALIAS`, `FEROCAST_KEY_PASSWORD` env vars are set; otherwise local release builds are unsigned.
+- The macOS bundle version is intentionally pinned to `1.0.0` in `desktopApp/build.gradle.kts` because jpackage rejects 0.x versions.
+- The updater reads the GitHub Releases API for `loopthread/ferocast-client` (unauthenticated, subject to GitHub rate limits) and selects the highest stable SemVer tag.

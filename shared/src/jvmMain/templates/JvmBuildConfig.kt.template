@@ -1,0 +1,5 @@
+package io.github.loopthread.ferocastclient.data.updater
+
+internal object JvmBuildConfig {
+    const val APP_VERSION = "$appVersion"
+}
