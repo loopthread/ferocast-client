@@ -141,7 +141,7 @@ jobs:
           cp "$phone" "dist/FerocastClient-${VERSION}-android.apk"
           cp "$tv" "dist/FerocastTV-${VERSION}-android.apk"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: dist/*
@@ -204,7 +204,7 @@ jobs:
           fi
           cp "$installer" "dist/FerocastClient-${VERSION}-${{ matrix.asset }}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.asset }}
           path: dist/*
@@ -254,7 +254,7 @@ jobs:
           cp -R "$app" "$RUNNER_TEMP/Payload/"
           (cd "$RUNNER_TEMP" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/dist/FerocastClient-${VERSION}-ios.ipa")
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios
           path: dist/*
@@ -266,7 +266,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
