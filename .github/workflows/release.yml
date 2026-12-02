@@ -276,14 +276,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           ls -l dist
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG"
             gh release upload "$TAG" dist/* --clobber
           else
-            args=(--title "Ferocast Client $VERSION" --generate-notes)
+            args=(--title "$TAG" --generate-notes)
             if [[ "$PRERELEASE" == "true" ]]; then
               args+=(--prerelease)
             fi
