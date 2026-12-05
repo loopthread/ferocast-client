@@ -1,6 +1,5 @@
 package io.github.loopthread.ferocastclient.data.updater
 
-import java.awt.Desktop
 import java.io.File
 import java.security.MessageDigest
 
@@ -40,12 +39,20 @@ actual suspend fun installUpdate(update: UpdateInfo, assetMatcher: ((String) -> 
         throw e
     }
 
-    if (!Desktop.isDesktopSupported()) {
-        file.delete()
-        throw UpdateDownloadException("This desktop cannot open the downloaded installer.")
+    launchInstaller(file)
+}
+
+private fun launchInstaller(file: File) {
+    val osName = System.getProperty("os.name").orEmpty().lowercase()
+    val command = when {
+        osName.contains("win") -> listOf("cmd", "/c", "start", "", file.absolutePath)
+        osName.contains("mac") || osName.contains("darwin") -> listOf("open", file.absolutePath)
+        else -> listOf("xdg-open", file.absolutePath)
     }
-    runCatching { Desktop.getDesktop().open(file) }.onFailure {
+    try {
+        ProcessBuilder(command).start()
+    } catch (e: Throwable) {
         file.delete()
-        throw UpdateDownloadException("Could not open the downloaded installer: ${it.message.orEmpty()}")
+        throw UpdateDownloadException("Could not open the downloaded installer: ${e.message.orEmpty()}")
     }
 }
