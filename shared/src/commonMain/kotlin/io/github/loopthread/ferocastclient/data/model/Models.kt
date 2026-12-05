@@ -12,6 +12,7 @@ data class AuthOptions(
 data class Health(
     val status: String = "",
     val name: String = "",
+    @SerialName("api_version") val apiVersion: String = "",
 )
 
 @Serializable

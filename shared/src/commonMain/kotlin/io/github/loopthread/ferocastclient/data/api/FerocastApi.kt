@@ -251,8 +251,9 @@ class FerocastApi(
         return handle(resp) { r -> r.body() }
     }
 
-    suspend fun health(): Health {
-        val resp = client.get(url("/health"))
+    suspend fun health(baseUrl: String? = null): Health {
+        val endpoint = (baseUrl?.trimEnd('/') ?: baseUrlProvider().trimEnd('/')) + "/health"
+        val resp = client.get(endpoint)
         return handle(resp) { r -> r.body() }
     }
 

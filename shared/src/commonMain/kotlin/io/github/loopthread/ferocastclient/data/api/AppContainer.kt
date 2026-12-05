@@ -40,6 +40,9 @@ class AppContainer(
 
     private var sessionExpiredNotice = false
 
+    /** API versions already read from `/health`, keyed by normalized server URL. */
+    private val apiVersions = mutableMapOf<String, String>()
+
     var serverUrl: String = serverUrlStorage.getServerUrl()?.takeIf { it.isNotBlank() } ?: DEFAULT_SERVER_URL
         internal set
     val api: FerocastApi = FerocastApi(
@@ -58,6 +61,15 @@ class AppContainer(
     /** Saves the address used by a completed sign-in, never a subsequently edited draft. */
     fun rememberServerUrl(url: String = serverUrl) {
         if (url == serverUrl) serverUrlStorage.setServerUrl(url)
+    }
+
+    /** Last API version seen for [serverUrl], or null if this process has not checked it yet. */
+    fun cachedApiVersion(serverUrl: String = this.serverUrl): String? =
+        apiVersions[serverUrl.trimEnd('/')]
+
+    /** Records a successful `/health` read so other windows on this server skip the handshake. */
+    fun rememberApiVersion(serverUrl: String, apiVersion: String) {
+        apiVersions[serverUrl.trimEnd('/')] = apiVersion
     }
 
     /** Broadcasts a successful sign-in/restore so every open window updates its auth state. */

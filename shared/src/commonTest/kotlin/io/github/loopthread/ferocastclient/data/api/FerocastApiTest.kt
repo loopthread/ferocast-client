@@ -236,6 +236,27 @@ class FerocastApiTest {
         }
     }
 
+    @Test
+    fun healthDecodesApiVersion() = kotlinx.coroutines.test.runTest {
+        val engine = MockEngine {
+            respond(
+                """{"status":"ok","name":"ferocast","api_version":"1.4.0"}""",
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+        val api = FerocastApi(
+            baseUrlProvider = { "https://example.test" },
+            tokenProvider = { null },
+            httpClient = mockClient(engine),
+        )
+        try {
+            assertEquals("1.4.0", api.health().apiVersion)
+        } finally {
+            api.close()
+        }
+    }
+
     private val jsonHeaders = io.ktor.http.headersOf(HttpHeaders.ContentType, "application/json")
 
     private fun mockClient(engine: MockEngine): HttpClient = HttpClient(engine) {
