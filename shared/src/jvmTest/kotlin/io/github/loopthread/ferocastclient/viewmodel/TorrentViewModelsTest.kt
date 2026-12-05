@@ -70,7 +70,8 @@ class TorrentViewModelsTest {
             assertEquals("2026", item.year)
             assertEquals(8.5, item.rating)
             assertEquals("tv", item.mediaType)
-            assertEquals(7, state.rows.size)
+            // Empty categories are omitted rather than rendering a shelf of "Nothing here yet."
+            assertEquals(listOf("Continue Watching"), state.rows.map { it.title })
         } finally {
             viewModel.viewModelScope.cancel()
             container.close()

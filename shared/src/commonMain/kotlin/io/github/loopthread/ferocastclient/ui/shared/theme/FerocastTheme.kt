@@ -71,7 +71,9 @@ val FerocastDarkColors: ColorScheme = darkColorScheme(
     errorContainer = Color(0xFF4A1E23),
     onErrorContainer = Brand200,
     outline = MutedSlate,
-    outlineVariant = PanelHighlight,
+    // Outlined controls (buttons, dividers) sit on surfaceVariant cards. Keep this
+    // distinct from PanelHighlight, otherwise an outlined button is invisible on a card.
+    outlineVariant = Color(0xFF52606F),
     scrim = Color.Black,
 )
 
@@ -111,7 +113,7 @@ val FerocastLightColors: ColorScheme = lightColorScheme(
     errorContainer = Color(0xFFFFDADA),
     onErrorContainer = Color(0xFF7F1D1D),
     outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFFE2DDE0),
+    outlineVariant = Color(0xFFCBC3C7),
     scrim = Color.Black,
 )
 

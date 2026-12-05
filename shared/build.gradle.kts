@@ -114,6 +114,13 @@ tasks.named<Test>("jvmTest") {
     inputs.file(contract)
     inputs.file(rootProject.file("contract/SOURCE.md"))
     systemProperty("ferocast.contract", contract.absolutePath)
+
+    // The screenshot harness is a local design tool: opt in explicitly, keep CI unchanged.
+    val uiScreenshots = providers.gradleProperty("ferocast.uiScreenshots").orNull?.toBoolean() == true ||
+        providers.environmentVariable("FEROCAST_UI_SCREENSHOTS").orNull?.toBoolean() == true
+    if (!uiScreenshots) {
+        exclude("**/UiFlowScreenshotTest*")
+    }
 }
 
 dependencies {

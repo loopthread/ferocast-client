@@ -53,7 +53,7 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
                     loadedRows.dropLast(1)
                 } else {
                     listOf(continueWatching) + loadedRows.dropLast(1)
-                }
+                }.filter { it.items.isNotEmpty() }
                 _state.update { it.copy(isLoading = false, rows = rows) }
             } catch (e: CancellationException) {
                 throw e

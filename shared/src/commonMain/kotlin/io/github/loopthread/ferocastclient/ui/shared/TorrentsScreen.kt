@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +59,7 @@ fun TorrentsScreen(
     onOpenDetail: (String) -> Unit,
     config: PlatformUiConfig = LocalPlatformUiConfig.current,
     showHeader: Boolean = config.isTv,
+    onBrowseMedia: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
     val railFocused = LocalRailFocused.current
@@ -71,11 +75,8 @@ fun TorrentsScreen(
     val statusCounts = remember(state.torrents) {
         state.torrents.groupingBy(::classifyTorrent).eachCount()
     }
-    val summary = when {
-        state.isLoading && state.torrents.isEmpty() -> "Loading torrents…"
-        state.torrents.isEmpty() && state.error != null -> "Torrents unavailable"
-        state.torrents.isEmpty() -> "No torrents"
-        else -> torrentCountsSummary(state.torrents.size, statusCounts)
+    val summary = remember(state.torrents) {
+        torrentCountsSummary(state.torrents.size, statusCounts)
     }
 
     LaunchedEffect(viewModel) {
@@ -140,11 +141,14 @@ fun TorrentsScreen(
                 },
             )
         }
-        Text(
-            summary,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (state.torrents.isNotEmpty()) {
+            // The list already communicates counts; empty and loading states have their own copy.
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         if (state.isLoading && state.torrents.isNotEmpty()) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -186,11 +190,18 @@ fun TorrentsScreen(
                         title = "No torrents yet",
                         message = "Link a torrent from a media title to start streaming.",
                         icon = AppIcons.Torrents,
+                        action = {
+                            Button(onClick = onBrowseMedia) {
+                                Icon(AppIcons.Movie, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Browse media")
+                            }
+                        },
                     )
                 }
             }
 
-            else -> {
+            config.isTv -> {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(vertical = 4.dp),
@@ -202,11 +213,26 @@ fun TorrentsScreen(
                             onOpen = { onOpenDetail(torrent.hash) },
                             onDelete = { deletingTorrent = torrent },
                             mutationPending = state.mutation.isPending,
-                            focusRequester = if (config.isTv && torrent.hash == firstHash) {
-                                firstTorrentFocus
-                            } else {
-                                null
-                            },
+                            focusRequester = if (torrent.hash == firstHash) firstTorrentFocus else null,
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 420.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(state.torrents, key = { it.hash }) { torrent ->
+                        TorrentListCard(
+                            torrent = torrent,
+                            onOpen = { onOpenDetail(torrent.hash) },
+                            onDelete = { deletingTorrent = torrent },
+                            mutationPending = state.mutation.isPending,
                         )
                     }
                 }
