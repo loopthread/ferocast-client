@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -49,13 +48,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class TvScreenFocusTest {
     @Test
     fun settingsFocusOrderRoundTripRestoresTop() = runComposeUiTest {
@@ -250,6 +248,9 @@ class TvScreenFocusTest {
             assertTrue(initialTitle.top >= viewport.top && initialTitle.bottom <= viewport.bottom)
 
             pressTab()
+            onNodeWithContentDescription("Artwork for Example").assertIsFocused()
+
+            pressTab()
 
             onNodeWithText("Add to library").assertIsFocused()
             val focusedTitle = onNodeWithText("Example").getUnclippedBoundsInRoot()
@@ -307,7 +308,7 @@ class TvScreenFocusTest {
             onNodeWithText("No linked torrents").assertExists()
             onNodeWithText("Link a torrent").assertDoesNotExist()
             onNodeWithText("Tags").assertDoesNotExist()
-            repeat(2) { pressTab() }
+            repeat(3) { pressTab() }
             onNodeWithText("Release name").assertIsFocused()
             val viewport = onNodeWithTag("details").getUnclippedBoundsInRoot()
             val field = onNodeWithText("Release name").getUnclippedBoundsInRoot()

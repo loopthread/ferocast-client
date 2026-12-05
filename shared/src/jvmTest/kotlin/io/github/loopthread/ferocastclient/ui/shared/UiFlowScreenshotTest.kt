@@ -3,14 +3,17 @@ package io.github.loopthread.ferocastclient.ui.shared
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -239,6 +242,10 @@ class UiFlowScreenshotTest {
             waitForText("In library")
             settle(900)
             capture("tv-04-detail")
+
+            onNode(isRoot()).performKeyInput { keyDown(Key.Tab); keyUp(Key.Tab) }
+            settle(400)
+            capture("tv-04a-detail-hero")
 
             onNodeWithText("Read more").performScrollTo().performClick()
             settle(400)
