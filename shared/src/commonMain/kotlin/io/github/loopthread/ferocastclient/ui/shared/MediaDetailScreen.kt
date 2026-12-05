@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
@@ -84,6 +88,7 @@ import io.github.loopthread.ferocastclient.viewmodel.MediaDetailUiState
 import io.github.loopthread.ferocastclient.viewmodel.MediaDetailViewModel
 import io.github.loopthread.ferocastclient.viewmodel.MediaMembership
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Keeps the reading column comfortable on ultrawide windows without shrinking the hero. */
 private val DetailContentMaxWidth = 1120.dp
@@ -348,12 +353,6 @@ fun MediaDetailScreen(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 DetailOverview(details.overview, config)
                             }
-                            if (details.cast.isNotEmpty()) {
-                                if (details.overview.isNotBlank()) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                }
-                                DetailCast(details = details, imageLoader = imageLoader, config = config)
-                            }
                             if (state.inLibrary && libraryItem != null) {
                                 state.linkError?.let { message ->
                                     DetailError(
@@ -423,6 +422,10 @@ fun MediaDetailScreen(
                                         enabled = state.canRetryLink,
                                     )
                                 }
+                            }
+                            if (details.cast.isNotEmpty()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                DetailCast(details = details, imageLoader = imageLoader, config = config)
                             }
                         }
                     }
@@ -910,10 +913,27 @@ private fun DetailCast(
     imageLoader: ImageLoader,
     config: PlatformUiConfig,
 ) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("Cast", AppIcons.Person)
         LazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(listState) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull() ?: continue
+                            val delta = change.scrollDelta.y
+                            if (delta != 0f) {
+                                scope.launch { listState.scroll { scrollBy(delta * 48f) } }
+                                change.consume()
+                            }
+                        }
+                    }
+                },
             horizontalArrangement = Arrangement.spacedBy(if (config.isTv) 16.dp else 10.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
