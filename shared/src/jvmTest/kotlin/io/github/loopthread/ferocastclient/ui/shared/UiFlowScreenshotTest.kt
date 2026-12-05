@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.lifecycle.viewModelScope
 import io.github.loopthread.ferocastclient.data.api.AppContainer
 import io.github.loopthread.ferocastclient.data.model.CastMember
 import io.github.loopthread.ferocastclient.data.model.FileInfo
@@ -28,6 +29,7 @@ import io.github.loopthread.ferocastclient.data.storage.ServerUrlStore
 import io.github.loopthread.ferocastclient.data.storage.ThemeMode
 import io.github.loopthread.ferocastclient.data.storage.TokenStore
 import io.github.loopthread.ferocastclient.ui.shared.theme.FerocastTheme
+import io.github.loopthread.ferocastclient.viewmodel.MediaDetailViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -38,6 +40,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
@@ -119,9 +122,17 @@ class UiFlowScreenshotTest {
             settle(900)
             capture("desktop-05-detail")
 
+            onNodeWithText("Read more").performScrollTo().performClick()
+            settle(400)
+            capture("desktop-05b-detail-overview")
+
             onNodeWithText("Linked torrents").performScrollTo()
             settle(500)
             capture("desktop-06-detail-lower")
+
+            onNodeWithText("Search torrents").performScrollTo()
+            settle(400)
+            capture("desktop-06b-detail-torrents")
 
             onNodeWithText("Torrents").performClick()
             waitForText("seeds")
@@ -151,11 +162,29 @@ class UiFlowScreenshotTest {
     }
 
     @Test
+    fun desktopDetailNotInLibraryLeadsWithAddAction() = runDesktopComposeUiTest(width = 1280, height = 800) {
+        val container = fixtureContainer(notInLibrary = true)
+        try {
+            setContent {
+                FerocastApp(container = container, config = PlatformUiConfig(isDesktop = true))
+            }
+            waitForText("Trending")
+            settle(700)
+            onAllNodesWithText("A Perfectly Ordinary Title")[0].performClick()
+            waitForText("Add to library")
+            settle(900)
+            capture("desktop-14-detail-add")
+        } finally {
+            container.close()
+        }
+    }
+
+    @Test
     fun phoneFlow() = runDesktopComposeUiTest(width = 390, height = 844) {
         val container = fixtureContainer()
         try {
             setContent {
-                FerocastApp(container = container, config = PlatformUiConfig())
+                FerocastApp(container = container, config = PlatformUiConfig(supportsInAppPlayback = true))
             }
             waitForText("Trending")
             settle(900)
@@ -165,6 +194,10 @@ class UiFlowScreenshotTest {
             waitForText("In library")
             settle(900)
             capture("phone-05-detail")
+
+            onNodeWithText("Read more").performScrollTo().performClick()
+            settle(400)
+            capture("phone-05b-detail-overview")
 
             onNodeWithContentDescription("Back").performClick()
             waitForText("Trending")
@@ -193,7 +226,10 @@ class UiFlowScreenshotTest {
         val container = fixtureContainer()
         try {
             setContent {
-                FerocastApp(container = container, config = PlatformUiConfig(isTv = true, showSearchTopLevel = true))
+                FerocastApp(
+                    container = container,
+                    config = PlatformUiConfig(isTv = true, showSearchTopLevel = true, supportsInAppPlayback = true),
+                )
             }
             waitForText("Trending")
             settle(900)
@@ -203,6 +239,14 @@ class UiFlowScreenshotTest {
             waitForText("In library")
             settle(900)
             capture("tv-04-detail")
+
+            onNodeWithText("Read more").performScrollTo().performClick()
+            settle(400)
+            capture("tv-04b-detail-overview")
+
+            onNodeWithText("Linked torrents").performScrollTo()
+            settle(400)
+            capture("tv-04c-detail-torrents")
 
             onNodeWithContentDescription("Back").performClick()
             waitForText("Trending")
@@ -285,6 +329,36 @@ class UiFlowScreenshotTest {
     }
 
     @Test
+    fun lightThemeDetailKeepsControlsLegible() = runDesktopComposeUiTest(width = 390, height = 844) {
+        val container = fixtureContainer()
+        val config = PlatformUiConfig()
+        val viewModel = MediaDetailViewModel(container, "lib-1", 1001, "movie")
+        try {
+            setContent {
+                FerocastTheme(themeMode = ThemeMode.FEROCAST_LIGHT, config = config) {
+                    CompositionLocalProvider(LocalPlatformUiConfig provides config) {
+                        ProvideAppImageLoader(container) {
+                            MediaDetailScreen(
+                                viewModel = viewModel,
+                                container = container,
+                                onBack = {},
+                                onPlay = { _, _, _ -> },
+                                config = config,
+                            )
+                        }
+                    }
+                }
+            }
+            waitForText("In library")
+            settle(700)
+            capture("phone-07-detail-light")
+        } finally {
+            viewModel.viewModelScope.cancel()
+            container.close()
+        }
+    }
+
+    @Test
     fun phoneLogin() = runDesktopComposeUiTest(width = 390, height = 844) {
         val container = fixtureContainer(authenticated = false)
         try {
@@ -338,7 +412,11 @@ class UiFlowScreenshotTest {
         assertTrue(file.length() > 0, "Screenshot $name was empty")
     }
 
-    private fun fixtureContainer(authenticated: Boolean = true, empty: Boolean = false): AppContainer {
+    private fun fixtureContainer(
+        authenticated: Boolean = true,
+        empty: Boolean = false,
+        notInLibrary: Boolean = false,
+    ): AppContainer {
         val tokens = object : TokenStore {
             private var value: String? = if (authenticated) "fixture-token" else null
             override fun getToken(): String? = value
@@ -358,11 +436,19 @@ class UiFlowScreenshotTest {
             override fun write(value: String?) = Unit
         }
         val engine = MockEngine { request ->
-            val fixture = Fixtures.body(request.url.encodedPath, json, empty)
-            if (fixture.bytes != null) {
-                respond(fixture.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+            if (notInLibrary && request.url.encodedPath == "/api/v1/media/by_tmdb") {
+                respond(
+                    """{"error":"not found"}""",
+                    HttpStatusCode.NotFound,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
             } else {
-                respond(fixture.text.orEmpty(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                val fixture = Fixtures.body(request.url.encodedPath, json, empty)
+                if (fixture.bytes != null) {
+                    respond(fixture.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+                } else {
+                    respond(fixture.text.orEmpty(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
             }
         }
         engine.config.dispatcher = Dispatchers.Unconfined
@@ -507,7 +593,12 @@ private object Fixtures {
         title = "A Very Long Movie Title That Keeps Going and Going to Test Ellipsis Behaviour",
         overview = "An archivist discovers that every tape in the basement records a day that never happened. " +
             "As the shelves fill, she has to decide which version of her own life is the real one. " +
-            "A deliberately long synopsis that exercises wrapping in the hero and detail panels.",
+            "A deliberately long synopsis that exercises wrapping in the hero and detail panels. " +
+            "When a new tape appears bearing tomorrow's date, she must choose between the life she " +
+            "remembers and the one that is still waiting for her. Every decision she makes ripples " +
+            "through the archive, and the tapes begin to record her own choices as if they were " +
+            "history. The line between memory, evidence, and invention blurs until she can no " +
+            "longer tell whether she is cataloguing the past or authoring it.",
         poster = "http://127.0.0.1:8090/img/poster/0.png",
         backdrop = "http://127.0.0.1:8090/img/backdrop/big.png",
         year = "2025",
