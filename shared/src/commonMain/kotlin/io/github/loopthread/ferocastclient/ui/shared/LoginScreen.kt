@@ -75,7 +75,6 @@ fun LoginScreen(
             singleLine = true,
             enabled = !state.isBusy,
             readOnly = state.isBusy || (config.isTv && !usernameEditing.value),
-            supportingText = tvEditSupportingText(usernameEditing.value),
             modifier = fieldModifier.then(
                 if (config.isTv) {
                     Modifier
@@ -118,7 +117,6 @@ fun LoginScreen(
             },
             enabled = !state.isBusy,
             readOnly = state.isBusy || (config.isTv && !passwordEditing.value),
-            supportingText = tvEditSupportingText(passwordEditing.value),
             modifier = fieldModifier.then(
                 if (config.isTv) {
                     Modifier
@@ -217,6 +215,19 @@ fun LoginScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (config.isTv) {
+                        // One hint for the whole form instead of repeating it under every field.
+                        // Reserve its line so entering edit mode does not shift the layout.
+                        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp)) {
+                            if (!serverEditing.value && !usernameEditing.value && !passwordEditing.value) {
+                                Text(
+                                    "Select a field to edit",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = state.serverUrl,
                         onValueChange = viewModel::onServerUrlChange,
@@ -226,7 +237,6 @@ fun LoginScreen(
                         singleLine = true,
                         enabled = !state.isBusy,
                         readOnly = state.isBusy || (config.isTv && !serverEditing.value),
-                        supportingText = tvEditSupportingText(serverEditing.value),
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(serverFocus)

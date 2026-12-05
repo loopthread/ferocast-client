@@ -28,6 +28,7 @@ No ktlint, detekt, or formatter is configured; follow Kotlin official style.
 - Viewmodel tests use Ktor `MockEngine` via `testContainer(...)` (`shared/src/jvmTest/.../TestAppContainer.kt`).
 - Coroutine tests use `runMainTest` (`MainDispatcherRule.kt`) to install `Dispatchers.Main`.
 - Put cross-platform tests in `commonTest`; put JVM/Compose-UI tests in `jvmTest`.
+- `UiFlowScreenshotTest` drives the real app against a fixture server at desktop, phone, and TV sizes and writes PNGs to `shared/build/ui-screenshots` for visual review. It is excluded from `jvmTest` unless you opt in: run `.\gradlew.bat :shared:jvmTest -Pferocast.uiScreenshots=true --tests '*UiFlowScreenshotTest*'`.
 
 ## API contract
 

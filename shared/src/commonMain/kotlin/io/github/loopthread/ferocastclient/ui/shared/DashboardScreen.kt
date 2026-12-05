@@ -4,11 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +40,7 @@ fun DashboardScreen(
     onOpenDetail: (MediaSearchResult) -> Unit,
     config: PlatformUiConfig = LocalPlatformUiConfig.current,
     showHeader: Boolean = config.isTv,
+    onOpenTmdbSearch: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
     val railFocused = LocalRailFocused.current
@@ -76,6 +81,15 @@ fun DashboardScreen(
         SharedScreenHeader(
             title = "Home",
             actions = {
+                // TV reaches Search through the rail; wide pointer layouts need their own
+                // entry point here, otherwise Search is only reachable from the Media screen.
+                if (!config.isTv) {
+                    HeaderIconAction(
+                        icon = AppIcons.Search,
+                        contentDescription = "Search media",
+                        onClick = onOpenTmdbSearch,
+                    )
+                }
                 HeaderIconAction(
                     icon = AppIcons.Refresh,
                     contentDescription = "Refresh",
@@ -114,6 +128,23 @@ fun DashboardScreen(
                 }
             }
 
+            state.rows.isEmpty() -> {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                        title = "No content yet",
+                        message = "Search TMDB to add media to your library.",
+                        icon = AppIcons.Movie,
+                        action = {
+                            Button(onClick = onOpenTmdbSearch) {
+                                Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Search TMDB")
+                            }
+                        },
+                    )
+                }
+            }
+
             else -> {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -132,15 +163,6 @@ fun DashboardScreen(
                     state.error?.let { message ->
                         item(key = "error") {
                             ErrorState(message = message, onRetry = viewModel::load)
-                        }
-                    }
-                    if (state.rows.isEmpty() && state.error == null && !state.isLoading) {
-                        item(key = "empty") {
-                            EmptyState(
-                                title = "No content yet",
-                                message = "Search TMDB to add media to your library.",
-                                icon = AppIcons.Movie,
-                            )
                         }
                     }
                     state.rows.forEachIndexed { rowIndex, row ->

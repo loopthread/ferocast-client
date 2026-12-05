@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -333,7 +334,12 @@ fun MediaDetailScreen(
                             if (details.overview.isNotBlank()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SectionTitle("Overview", AppIcons.Info)
-                                    Text(details.overview, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        details.overview,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        // Keep prose at a readable measure on wide windows.
+                                        modifier = Modifier.widthIn(max = 760.dp),
+                                    )
                                 }
                             }
                             if (details.cast.isNotEmpty()) {
@@ -503,19 +509,23 @@ private fun DetailHero(
         // Keep the established cinematic row on TV and wider windows.
         val compact = !config.isTv && maxWidth < 480.dp
         val contentPadding = if (compact) 16.dp else 20.dp
-        MediaArtwork(
-            imageUrl = details.backdrop,
-            mediaType = details.mediaType,
-            iconSize = 72.dp,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.88f)),
+        // The artwork is decoration: match the parent, never drive the hero's height.
+        // A fillMaxSize image here used to make the hero grow to the LazyColumn's viewport.
+        Box(Modifier.matchParentSize()) {
+            MediaArtwork(
+                imageUrl = details.backdrop,
+                mediaType = details.mediaType,
+                iconSize = 72.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.88f)),
+                    ),
                 ),
-            ),
-        )
+            )
+        }
         if (compact) {
             Column(
                 modifier = Modifier
@@ -836,7 +846,7 @@ private fun DetailCast(
                 val photoSize = if (config.isTv) 96.dp else 72.dp
                 val shape = if (config.isTv) CircleShape else MaterialTheme.shapes.medium
                 Column(
-                    modifier = Modifier.width(if (config.isTv) 112.dp else 84.dp),
+                    modifier = Modifier.width(if (config.isTv) 120.dp else 104.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -866,7 +876,7 @@ private fun DetailCast(
                     Text(
                         text = member.name,
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                     )

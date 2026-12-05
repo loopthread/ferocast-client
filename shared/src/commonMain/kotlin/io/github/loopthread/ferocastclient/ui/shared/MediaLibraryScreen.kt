@@ -3,11 +3,11 @@ package io.github.loopthread.ferocastclient.ui.shared
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,14 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -147,67 +146,51 @@ fun MediaLibraryScreen(
             )
         }
 
-        OutlinedTextField(
-            value = state.search,
-            onValueChange = viewModel::onSearchChange,
-            label = { Text("Search library") },
-            placeholder = { Text("Title, tag or keyword") },
-            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
-            trailingIcon = if (state.search.isNotBlank()) {
-                {
-                    IconButton(
-                        onClick = { viewModel.onSearchChange("") },
-                        modifier = if (config.isTv) {
+        val searchField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            OutlinedTextField(
+                value = state.search,
+                onValueChange = viewModel::onSearchChange,
+                label = { Text("Search library") },
+                placeholder = { Text("Title, tag or keyword") },
+                leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                trailingIcon = if (state.search.isNotBlank()) {
+                    {
+                        IconButton(
+                            onClick = { viewModel.onSearchChange("") },
+                            modifier = if (config.isTv) {
+                                Modifier
+                                    .onCenterActivate { viewModel.onSearchChange("") }
+                                    .focusHighlight(shape = CircleShape, scaleFactor = 1f)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            Icon(AppIcons.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                readOnly = config.isTv && !searchEditing.value,
+                supportingText = tvEditSupportingText(searchEditing.value),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { viewModel.searchNow() }),
+                modifier = fieldModifier
+                    .focusRequester(searchFocus)
+                    .then(
+                        if (config.isTv) {
                             Modifier
-                                .onCenterActivate { viewModel.onSearchChange("") }
-                                .focusHighlight(shape = CircleShape, scaleFactor = 1f)
+                                .editOnCenter(searchEditing)
+                                .moveFocusOnVerticalKeys(focusManager)
                         } else {
                             Modifier
                         },
-                    ) {
-                        Icon(AppIcons.Close, contentDescription = "Clear search")
-                    }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            readOnly = config.isTv && !searchEditing.value,
-            supportingText = tvEditSupportingText(searchEditing.value),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { viewModel.searchNow() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(searchFocus)
-                .then(
-                    if (config.isTv) {
-                        Modifier
-                            .editOnCenter(searchEditing)
-                            .moveFocusOnVerticalKeys(focusManager)
-                    } else {
-                        Modifier
-                    },
-                ),
-        )
+                    ),
+            )
+        }
 
-        if (config.isTv) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                MediaLibrarySort.entries.forEachIndexed { index, option ->
-                    val shape = SegmentedButtonDefaults.itemShape(index, MediaLibrarySort.entries.size)
-                    SegmentedButton(
-                        selected = state.sort == option,
-                        onClick = { viewModel.onSortChange(option) },
-                        shape = shape,
-                        enabled = !state.isMutating,
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .focusHighlight(shape = shape),
-                    ) {
-                        Text(option.label)
-                    }
-                }
-            }
-        } else {
+        val sortMenu: @Composable () -> Unit = {
             Box {
                 OutlinedButton(
                     onClick = { showSortMenu = true },
@@ -226,6 +209,46 @@ fun MediaLibraryScreen(
                                 showSortMenu = false
                             },
                         )
+                    }
+                }
+            }
+        }
+
+        if (config.isTv) {
+            searchField(Modifier.fillMaxWidth())
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                MediaLibrarySort.entries.forEachIndexed { index, option ->
+                    val shape = SegmentedButtonDefaults.itemShape(index, MediaLibrarySort.entries.size)
+                    SegmentedButton(
+                        selected = state.sort == option,
+                        onClick = { viewModel.onSortChange(option) },
+                        shape = shape,
+                        enabled = !state.isMutating,
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .focusHighlight(shape = shape),
+                    ) {
+                        Text(option.label)
+                    }
+                }
+            }
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth >= 720.dp) {
+                    // Search and sort belong on one line once there is room; phone keeps
+                    // them stacked so neither control gets squeezed.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        searchField(Modifier.weight(1f))
+                        sortMenu()
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        searchField(Modifier.fillMaxWidth())
+                        sortMenu()
                     }
                 }
             }
@@ -262,14 +285,30 @@ fun MediaLibraryScreen(
 
             state.items.isEmpty() -> {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val filtering = state.resultSearch.isNotBlank()
                     EmptyState(
-                        title = if (state.resultSearch.isBlank()) "Your library is empty" else "No matches",
-                        message = if (state.resultSearch.isBlank()) {
+                        title = if (!filtering) "Your library is empty" else "No matches",
+                        message = if (!filtering) {
                             "Use Search to add movies and shows to your library."
                         } else {
                             "Nothing in your library matches “${state.resultSearch}”."
                         },
-                        icon = if (state.resultSearch.isBlank()) AppIcons.Movie else AppIcons.Search,
+                        icon = if (!filtering) AppIcons.Movie else AppIcons.Search,
+                        action = {
+                            if (filtering) {
+                                OutlinedButton(onClick = { viewModel.onSearchChange("") }) {
+                                    Icon(AppIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Clear search")
+                                }
+                            } else {
+                                Button(onClick = onOpenTmdbSearch) {
+                                    Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Search TMDB")
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -298,15 +337,24 @@ fun MediaLibraryScreen(
             }
 
             else -> {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(state.items, key = { it.id }) { item ->
-                        MediaLibraryRow(
-                            item = item,
-                            onOpen = { onOpenDetail(item) },
-                        )
+                // Wide windows get two columns of rows instead of a single sparse strip.
+                // On a phone the 400dp minimum still yields a single column.
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    // Equal card heights only matter when cards sit side by side.
+                    val uniformHeight = maxWidth >= 800.dp
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 400.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(state.items, key = { it.id }) { item ->
+                            MediaLibraryRow(
+                                item = item,
+                                onOpen = { onOpenDetail(item) },
+                                modifier = if (uniformHeight) Modifier.heightIn(min = 156.dp) else Modifier,
+                            )
+                        }
                     }
                 }
             }
@@ -318,9 +366,11 @@ fun MediaLibraryScreen(
 private fun MediaLibraryRow(
     item: MediaItem,
     onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(

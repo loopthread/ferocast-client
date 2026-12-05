@@ -2,6 +2,7 @@ package io.github.loopthread.ferocastclient.ui.shared
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -78,25 +80,30 @@ fun AdminSettingsScreen(
         if (config.isTv && deleteConfirmation != null) cancelDeleteFocus.requestFocusWhenReady()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .verticalScroll(scrollState)
-            .padding(horizontal = if (config.isTv) 40.dp else 16.dp, vertical = if (config.isTv) 24.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    Box(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        if (showHeader) {
-            SharedScreenHeader(title = "Admin settings", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .widthIn(max = 840.dp)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(horizontal = if (config.isTv) 40.dp else 16.dp, vertical = if (config.isTv) 24.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (showHeader) {
+                SharedScreenHeader(title = "Admin settings", onBack = onBack)
+            }
+            AppSettingsSection(state = state, viewModel = viewModel, config = config)
+            TmdbSettingsSection(state = state, viewModel = viewModel, config = config)
+            UsersSection(
+                state = state,
+                viewModel = viewModel,
+                config = config,
+                onDeleteRequest = { username -> deleteConfirmation = username },
+            )
         }
-        AppSettingsSection(state = state, viewModel = viewModel, config = config)
-        TmdbSettingsSection(state = state, viewModel = viewModel, config = config)
-        UsersSection(
-            state = state,
-            viewModel = viewModel,
-            config = config,
-            onDeleteRequest = { username -> deleteConfirmation = username },
-        )
     }
 
     deleteConfirmation?.let { username ->

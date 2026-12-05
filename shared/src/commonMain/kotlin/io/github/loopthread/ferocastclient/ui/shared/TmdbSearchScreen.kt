@@ -10,12 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -73,6 +72,14 @@ fun TmdbSearchScreen(
     var screenHasFocus by remember { mutableStateOf(false) }
     val firstResult = state.results.firstOrNull()
     val firstResultKey = firstResult?.let { "${it.mediaType}-${it.id}" }
+
+    // Fill the empty screen with suggestions instead of a dead end. Search stays one tap away.
+    LaunchedEffect(viewModel) {
+        val initial = viewModel.state.value
+        if (!initial.searched && initial.query.isBlank() && initial.results.isEmpty()) {
+            viewModel.trending()
+        }
+    }
 
     LaunchedEffect(firstResultKey, railFocused.value) {
         if (
@@ -285,9 +292,11 @@ fun TmdbSearchScreen(
             }
 
             else -> {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 400.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(state.results, key = { "${it.mediaType}-${it.id}" }) { result ->
                         SearchResultRow(
@@ -311,6 +320,7 @@ private fun SearchResultRow(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 148.dp)
             .semantics(mergeDescendants = true) { role = Role.Button }
             .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
@@ -374,7 +384,7 @@ private fun SearchResultRow(
                     Text(
                         text = result.overview,
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 3,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

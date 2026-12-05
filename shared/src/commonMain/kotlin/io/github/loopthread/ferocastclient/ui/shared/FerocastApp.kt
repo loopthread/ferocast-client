@@ -1,27 +1,18 @@
 package io.github.loopthread.ferocastclient.ui.shared
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -36,18 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import io.github.loopthread.ferocastclient.data.api.AppContainer
@@ -254,6 +241,7 @@ fun FerocastApp(
                                         },
                                         config = config,
                                         showHeader = useRail,
+                                        onOpenTmdbSearch = ::openTmdbSearch,
                                     )
                                     AppDestination.MediaLibrary -> MediaLibraryScreen(
                                         viewModel = mediaLibraryViewModel,
@@ -319,6 +307,7 @@ fun FerocastApp(
                                         onOpenDetail = { hash -> navigator.navigate(AppDestination.TorrentDetail(hash)) },
                                         config = config,
                                         showHeader = useRail,
+                                        onBrowseMedia = { navigator.selectTopLevel(AppDestination.MediaLibrary) },
                                     )
 
                                     AppDestination.TmdbSearch -> TmdbSearchScreen(
@@ -402,54 +391,13 @@ fun FerocastApp(
                                             username = loginState.user?.username,
                                         )
                                     } else {
-                                        NavigationRail(
-                                            modifier = Modifier
-                                                .fillMaxHeight()
-                                                .width(128.dp),
-                                        ) {
-                                            topLevels.forEach { item ->
-                                                val selected = selectedTopLevel == item.destination
-                                                NavigationRailItem(
-                                                    selected = selected,
-                                                    onClick = { navigator.selectTopLevel(item.destination) },
-                                                    icon = { Icon(item.icon, contentDescription = null) },
-                                                    label = { Text(item.label) },
-                                                    modifier = Modifier
-                                                        .then(
-                                                            if (selected) {
-                                                                Modifier.focusRequester(railSelectedFocus)
-                                                            } else {
-                                                                Modifier
-                                                            },
-                                                        )
-                                                        .onFocusChanged { railFocused.value = it.isFocused },
-                                                )
-                                            }
-                                            Spacer(Modifier.weight(1f))
-                                            loginState.user?.username?.takeIf { it.isNotBlank() }?.let { username ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Icon(
-                                                        imageVector = AppIcons.Person,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(20.dp),
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                    Text(
-                                                        text = username,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        DesktopNavigationRail(
+                                            items = topLevels,
+                                            selected = selectedTopLevel,
+                                            onSelect = { navigator.selectTopLevel(it) },
+                                            username = loginState.user?.username,
+                                            onFocusChanged = { railFocused.value = it },
+                                        )
                                     }
                                     Box(
                                         modifier = Modifier
@@ -489,14 +437,14 @@ fun FerocastApp(
                                                 when (current) {
                                                     AppDestination.Dashboard -> {
                                                         HeaderIconAction(
-                                                            AppIcons.Refresh,
-                                                            "Refresh",
-                                                            onClick = dashboardViewModel::load,
-                                                        )
-                                                        HeaderIconAction(
                                                             AppIcons.Search,
                                                             "Search media",
                                                             onClick = { openTmdbSearch() },
+                                                        )
+                                                        HeaderIconAction(
+                                                            AppIcons.Refresh,
+                                                            "Refresh",
+                                                            onClick = dashboardViewModel::load,
                                                         )
                                                     }
                                                     AppDestination.MediaLibrary -> {
