@@ -1,6 +1,7 @@
 package io.github.loopthread.ferocastclient.ui.shared
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -506,6 +508,7 @@ private fun DetailHero(
     details: MediaDetails,
     config: PlatformUiConfig,
 ) {
+    val heroShape = MaterialTheme.shapes.extraLarge
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -516,7 +519,20 @@ private fun DetailHero(
                     else -> 220.dp
                 },
             )
-            .clip(MaterialTheme.shapes.extraLarge),
+            .then(
+                // A remote has no pointer to scroll with, so the hero is a focus stop
+                // of its own: pressing Up from the actions scrolls the artwork back
+                // into view, and Down returns to the primary action.
+                if (config.isTv) {
+                    Modifier
+                        .focusHighlight(shape = heroShape)
+                        .focusable()
+                        .semantics { contentDescription = "Artwork for ${details.title}" }
+                } else {
+                    Modifier
+                },
+            )
+            .clip(heroShape),
         propagateMinConstraints = true,
     ) {
         // Below this width the poster has to shrink, but keeping it beside the copy
