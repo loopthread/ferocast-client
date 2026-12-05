@@ -83,6 +83,9 @@ import io.github.loopthread.ferocastclient.viewmodel.MediaDetailViewModel
 import io.github.loopthread.ferocastclient.viewmodel.MediaMembership
 import kotlinx.coroutines.delay
 
+/** Keeps the reading column comfortable on ultrawide windows without shrinking the hero. */
+private val DetailContentMaxWidth = 1120.dp
+
 @Composable
 fun MediaDetailScreen(
     viewModel: MediaDetailViewModel,
@@ -224,13 +227,16 @@ fun MediaDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .onFocusChanged { screenHasFocus = it.hasFocus },
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (showHeader) {
                 SharedScreenHeader(
                     title = "Details",
                     onBack = onBack,
                     backFocusRequester = backFocus,
-                    modifier = Modifier.padding(horizontal = if (config.isTv) 40.dp else 16.dp),
+                    modifier = Modifier
+                        .widthIn(max = DetailContentMaxWidth)
+                        .padding(horizontal = if (config.isTv) 40.dp else 16.dp),
                 )
             }
 
@@ -245,19 +251,24 @@ fun MediaDetailScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
-                        start = if (config.isTv) 40.dp else 16.dp,
-                        end = if (config.isTv) 40.dp else 16.dp,
                         top = if (showHeader) 8.dp else 16.dp,
                         bottom = if (config.isTv) 24.dp else 16.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(if (config.isTv) 20.dp else 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Compose the details as one item. Separate lazy items below the viewport
                     // are not in the focus tree, which prevents D-pad navigation from reaching
                     // the tags, search fields, and linked-torrent controls. Requesting focus still
                     // uses the normal minimal bring-into-view behavior.
                     item(key = "details") {
-                        Column(verticalArrangement = Arrangement.spacedBy(if (config.isTv) 20.dp else 16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = DetailContentMaxWidth)
+                                .fillMaxWidth()
+                                .padding(horizontal = if (config.isTv) 40.dp else 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (config.isTv) 20.dp else 16.dp),
+                        ) {
                             DetailHero(details = details, config = config)
                             if (state.isLoading || state.isCheckingMembership) {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -332,17 +343,13 @@ fun MediaDetailScreen(
                                 )
                             }
                             if (details.overview.isNotBlank()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SectionTitle("Overview", AppIcons.Info)
-                                    Text(
-                                        details.overview,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        // Keep prose at a readable measure on wide windows.
-                                        modifier = Modifier.widthIn(max = 760.dp),
-                                    )
-                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                DetailOverview(details.overview, config)
                             }
                             if (details.cast.isNotEmpty()) {
+                                if (details.overview.isNotBlank()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                }
                                 DetailCast(details = details, imageLoader = imageLoader, config = config)
                             }
                             if (state.inLibrary && libraryItem != null) {
@@ -353,6 +360,7 @@ fun MediaDetailScreen(
                                         enabled = state.canRetryLink,
                                     )
                                 }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 SectionTitle("Linked torrents", AppIcons.Torrents)
                                 if (libraryItem.linkedTorrents.isEmpty()) {
                                     EmptyState(
@@ -501,14 +509,25 @@ private fun DetailHero(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (config.isTv) 340.dp else 280.dp)
+            .heightIn(
+                min = when {
+                    config.isTv -> 320.dp
+                    config.isDesktop -> 260.dp
+                    else -> 220.dp
+                },
+            )
             .clip(MaterialTheme.shapes.extraLarge),
         propagateMinConstraints = true,
     ) {
-        // Below this width a side-by-side poster leaves too little room for titles and metadata.
-        // Keep the established cinematic row on TV and wider windows.
+        // Below this width the poster has to shrink, but keeping it beside the copy
+        // reads better than stacking a stranded poster under the title.
         val compact = !config.isTv && maxWidth < 480.dp
         val contentPadding = if (compact) 16.dp else 20.dp
+        val posterWidth = when {
+            compact -> 96.dp
+            config.isTv -> 150.dp
+            else -> 132.dp
+        }
         // The artwork is decoration: match the parent, never drive the hero's height.
         // A fillMaxSize image here used to make the hero grow to the LazyColumn's viewport.
         Box(Modifier.matchParentSize()) {
@@ -526,56 +545,31 @@ private fun DetailHero(
                 ),
             )
         }
-        if (compact) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = contentPadding, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = contentPadding, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (config.isTv) 20.dp else 14.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Card(
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                shape = MaterialTheme.shapes.medium,
             ) {
-                DetailHeroCopy(details = details, config = config, compact = true)
-                Card(
-                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    MediaArtwork(
-                        imageUrl = details.poster,
-                        mediaType = details.mediaType,
-                        iconSize = 36.dp,
-                        modifier = Modifier.width(96.dp).height(144.dp),
-                    )
-                }
-            }
-        } else {
-            val posterWidth = if (config.isTv) 140.dp else 118.dp
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = contentPadding, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (config.isTv) 20.dp else 14.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Card(
-                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    MediaArtwork(
-                        imageUrl = details.poster,
-                        mediaType = details.mediaType,
-                        iconSize = 36.dp,
-                        modifier = Modifier.width(posterWidth).height(posterWidth * 1.5f),
-                    )
-                }
-                DetailHeroCopy(
-                    details = details,
-                    config = config,
-                    compact = false,
-                    modifier = Modifier.weight(1f).padding(bottom = 4.dp),
+                MediaArtwork(
+                    imageUrl = details.poster,
+                    mediaType = details.mediaType,
+                    iconSize = 36.dp,
+                    modifier = Modifier.width(posterWidth).height(posterWidth * 1.5f),
                 )
             }
+            DetailHeroCopy(
+                details = details,
+                config = config,
+                compact = compact,
+                modifier = Modifier.weight(1f).padding(bottom = 4.dp),
+            )
         }
     }
 }
@@ -599,25 +593,53 @@ private fun DetailHeroCopy(
                 MaterialTheme.typography.headlineSmall
             },
             color = Color.White,
-            maxLines = if (compact) 4 else 2,
+            maxLines = if (compact) 5 else 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
         )
-        val metadata = listOf(
+        val facts = listOf(
             mediaTypeLabel(details.mediaType),
             details.year,
-            ratingText(details.rating),
             details.runtime.takeIf { it > 0 }?.let { runtimeText(it) }.orEmpty(),
-        ).filter { it.isNotBlank() }.joinToString("  •  ")
-        if (metadata.isNotBlank()) {
-            Text(
-                text = metadata,
-                style = if (config.isTv) {
-                    MaterialTheme.typography.bodyLarge
-                } else {
-                    MaterialTheme.typography.bodySmall
-                },
-                color = Color.White.copy(alpha = 0.9f),
-            )
+        ).filter { it.isNotBlank() }
+        if (facts.isNotEmpty() || details.rating > 0) {
+            val factsStyle = if (config.isTv) {
+                MaterialTheme.typography.bodyLarge
+            } else {
+                MaterialTheme.typography.bodySmall
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (details.rating > 0) {
+                    Icon(
+                        imageVector = AppIcons.Star,
+                        contentDescription = null,
+                        modifier = Modifier.size(if (config.isTv) 16.dp else 14.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = ratingText(details.rating),
+                        style = factsStyle,
+                        color = Color.White,
+                    )
+                    if (facts.isNotEmpty()) {
+                        Text(
+                            text = "•",
+                            style = factsStyle,
+                            color = Color.White.copy(alpha = 0.55f),
+                        )
+                    }
+                }
+                if (facts.isNotEmpty()) {
+                    Text(
+                        text = facts.joinToString("  •  "),
+                        style = factsStyle,
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
+                }
+            }
         }
         if (details.genres.isNotEmpty()) {
             FlowRow(
@@ -637,6 +659,38 @@ private fun DetailHeroCopy(
 }
 
 @Composable
+private fun DetailOverview(text: String, config: PlatformUiConfig) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var overflowing by remember { mutableStateOf(false) }
+    val collapsedLines = if (config.isTv) 4 else 5
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Overview", AppIcons.Info)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { layout ->
+                // Only offer the toggle when the text is actually clipped, so a short
+                // synopsis never shows a pointless "Read more".
+                if (!expanded) overflowing = layout.hasVisualOverflow
+            },
+            // Keep prose at a readable measure on wide windows.
+            modifier = Modifier.widthIn(max = 760.dp),
+        )
+        if (overflowing || expanded) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                modifier = Modifier.tvFocus(config),
+            ) {
+                Text(if (expanded) "Show less" else "Read more")
+            }
+        }
+    }
+}
+
+@Composable
 private fun DetailActionBar(
     state: MediaDetailUiState,
     details: MediaDetails,
@@ -650,7 +704,9 @@ private fun DetailActionBar(
     onExternalUrl: (String) -> Unit,
     streamUrl: (String, Int) -> String,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (config.isTv) 12.dp else 10.dp)) {
+        // The primary action (watch, or add when not in the library) is the only filled
+        // control, so it reads instantly even when a trailer is also available.
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(if (config.isTv) 16.dp else 8.dp),
@@ -666,7 +722,9 @@ private fun DetailActionBar(
                         DetailActionContent(AppIcons.Play, "Play")
                     }
                 } else {
-                    OutlinedButton(
+                    // Opening the system player is the primary action when in-app
+                    // playback is unavailable, so present it as one.
+                    Button(
                         onClick = { onExternalStream(hash, file.id) },
                         modifier = Modifier.tvFocus(config),
                     ) {
@@ -682,28 +740,32 @@ private fun DetailActionBar(
                 ) {
                     DetailActionContent(AppIcons.Add, if (state.adding) "Adding…" else "Add to library")
                 }
-            } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DetailTag("In library")
-                    TextButton(
-                        onClick = onRemove,
-                        enabled = state.canRemove,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.tvFocus(config, removeFocus),
-                    ) {
-                        DetailActionContent(AppIcons.LinkOff, "Remove from library")
-                    }
-                }
             }
             if (details.trailerKey.isNotBlank()) {
-                Button(
+                OutlinedButton(
                     onClick = { onExternalUrl("https://www.youtube.com/watch?v=${details.trailerKey}") },
                     modifier = Modifier.tvFocus(config),
                 ) {
                     DetailActionContent(AppIcons.OpenExternal, "Open trailer")
+                }
+            }
+        }
+        // Library state is secondary; give it its own line so the destructive action
+        // is not sitting next to the primary watch button.
+        if (state.inLibrary) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DetailTag("In library")
+                TextButton(
+                    onClick = onRemove,
+                    enabled = state.canRemove,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.tvFocus(config, removeFocus),
+                ) {
+                    DetailActionContent(AppIcons.LinkOff, "Remove from library")
                 }
             }
         }
@@ -734,7 +796,7 @@ private fun DetailTagsSection(
     val fieldEnabled = !state.isMutating && !state.tagSaved
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -995,6 +1057,9 @@ private fun TorrentCard(
                 TextButton(onClick = onToggle, modifier = Modifier.tvFocus(config)) {
                     DetailActionContent(AppIcons.Folder, if (expanded) "Hide files" else "Show files")
                 }
+                TextButton(onClick = onOpenDetails, modifier = Modifier.tvFocus(config)) {
+                    DetailActionContent(AppIcons.Info, "Details")
+                }
                 TextButton(
                     onClick = onUnlink,
                     enabled = canUnlink,
@@ -1002,9 +1067,6 @@ private fun TorrentCard(
                     modifier = Modifier.tvFocus(config),
                 ) {
                     DetailActionContent(AppIcons.LinkOff, if (isUnlinking) "Unlinking…" else "Unlink")
-                }
-                TextButton(onClick = onOpenDetails, modifier = Modifier.tvFocus(config)) {
-                    DetailActionContent(AppIcons.Info, "Details")
                 }
             }
             if (expanded) {
@@ -1419,4 +1481,4 @@ private fun mediaTypeLabel(raw: String): String = when (raw.lowercase()) {
 }
 
 private fun ratingText(rating: Double): String =
-    if (rating > 0) "${(rating * 10).toInt() / 10.0}/10" else ""
+    if (rating > 0) "${(rating * 10).toInt() / 10.0}" else ""
