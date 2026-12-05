@@ -31,7 +31,7 @@ class UpdateUiTest {
             FerocastTheme {
                 UpdateSettingsCard(
                     state = state,
-                    currentVersion = "0.1.1",
+                    currentVersion = "0.1.2",
                     onCheck = {},
                     onInstall = { startedInstall = true },
                     onOpenReleasePage = { openedReleasePage = true },
@@ -64,7 +64,7 @@ class UpdateUiTest {
             FerocastTheme {
                 UpdateSettingsCard(
                     state = state,
-                    currentVersion = "0.1.1",
+                    currentVersion = "0.1.2",
                     onCheck = {},
                     onInstall = { startedInstall = true },
                 )
