@@ -29,6 +29,14 @@ No ktlint, detekt, or formatter is configured; follow Kotlin official style.
 - Coroutine tests use `runMainTest` (`MainDispatcherRule.kt`) to install `Dispatchers.Main`.
 - Put cross-platform tests in `commonTest`; put JVM/Compose-UI tests in `jvmTest`.
 
+## API contract
+
+- `contract/openapi.json` is a vendored copy of the server's OpenAPI document; `contract/SOURCE.md` records the pinned ref and API version. Update it with `bash scripts/update-contract.sh <tag-or-commit>` and review the JSON diff like any other API change.
+- `ApiContract.SUPPORTED_MAJOR` (in `shared/src/commonMain/.../data/api/ApiContract.kt`) must match `info.version` in the pinned contract. `ApiContractTest` fails when they diverge.
+- Login, signup, and session restore read `GET /health` and refuse a server whose `api_version` major differs. A missing `api_version` is treated as a legacy server and stays compatible.
+- `ApiContractTest` (JVM) parses the pinned spec and fails when a client call has no matching `(method, path)` operation, when a public `FerocastApi` suspend method is not exercised, or when a hand-written DTO field is absent from the spec. Run it with `:shared:jvmTest --tests '*Contract*'`.
+- `.github/workflows/ci.yml` has a dedicated `contract` job for those checks. Make it a required status check once stable.
+
 ## CI and releases
 
 - `ci.yml` runs `:shared:jvmTest` on pushes to `main` and on pull requests.

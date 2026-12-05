@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -106,6 +107,13 @@ kotlin {
             implementation(libs.androidx.testRunner)
         }
     }
+}
+
+tasks.named<Test>("jvmTest") {
+    val contract = rootProject.file("contract/openapi.json")
+    inputs.file(contract)
+    inputs.file(rootProject.file("contract/SOURCE.md"))
+    systemProperty("ferocast.contract", contract.absolutePath)
 }
 
 dependencies {

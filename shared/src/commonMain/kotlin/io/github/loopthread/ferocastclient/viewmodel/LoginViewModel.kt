@@ -2,6 +2,7 @@ package io.github.loopthread.ferocastclient.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.loopthread.ferocastclient.data.api.ApiContract
 import io.github.loopthread.ferocastclient.data.api.ApiException
 import io.github.loopthread.ferocastclient.data.api.AppContainer
 import io.github.loopthread.ferocastclient.data.api.FerocastApi
@@ -28,6 +29,12 @@ data class LoginUiState(
     val user: MeResponse? = null,
 ) {
     val isBusy: Boolean get() = isLoading || isRestoring || isLoggingOut
+}
+
+private sealed interface ApiVersionCheck {
+    data object Compatible : ApiVersionCheck
+    data class Incompatible(val message: String) : ApiVersionCheck
+    data object Unreachable : ApiVersionCheck
 }
 
 class LoginViewModel(
@@ -62,6 +69,13 @@ class LoginViewModel(
             _state.value = _state.value.copy(isRestoring = false)
             return
         }
+        val check = checkApiVersion(server)
+        if (check is ApiVersionCheck.Incompatible) {
+            _state.value = _state.value.copy(isRestoring = false, error = check.message)
+            return
+        }
+        // An unreachable /health falls through to me(), which keeps the existing
+        // connection guidance and still works with servers that predate /health.
         runCatching { api.me() }
             .onSuccess { me ->
                 if (container.serverUrl == server && tokenStorage.getToken() == token) {
@@ -147,6 +161,31 @@ class LoginViewModel(
         }
     }
 
+    /** Reads `/health` at most once per server per process, then enforces the API major. */
+    private suspend fun checkApiVersion(server: String): ApiVersionCheck {
+        val known = container.cachedApiVersion(server)
+        if (known != null) {
+            return if (ApiContract.isCompatible(known)) {
+                ApiVersionCheck.Compatible
+            } else {
+                ApiVersionCheck.Incompatible(ApiContract.mismatchMessage(known))
+            }
+        }
+        return try {
+            val version = api.health(server).apiVersion
+            container.rememberApiVersion(server, version)
+            if (ApiContract.isCompatible(version)) {
+                ApiVersionCheck.Compatible
+            } else {
+                ApiVersionCheck.Incompatible(ApiContract.mismatchMessage(version))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ApiVersionCheck.Unreachable
+        }
+    }
+
     private fun authenticate(server: String, fallbackMessage: String, request: suspend () -> AuthResponse) {
         authOptionsJob?.cancel()
         // Never leave a token issued by the previous server attached to a new draft.
@@ -156,6 +195,21 @@ class LoginViewModel(
         viewModelScope.launch {
             var savedToken: String? = null
             try {
+                when (val check = checkApiVersion(server)) {
+                    is ApiVersionCheck.Incompatible -> {
+                        if (container.serverUrl == server) {
+                            _state.value = _state.value.copy(isLoading = false, error = check.message)
+                        }
+                        return@launch
+                    }
+                    ApiVersionCheck.Unreachable -> {
+                        if (container.serverUrl == server) {
+                            _state.value = _state.value.copy(isLoading = false, error = fallbackMessage)
+                        }
+                        return@launch
+                    }
+                    ApiVersionCheck.Compatible -> Unit
+                }
                 val response = request()
                 savedToken = response.token
                 tokenStorage.setToken(response.token)
