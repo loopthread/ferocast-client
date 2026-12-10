@@ -3,13 +3,16 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  # A new main push supersedes the previous unstable build; tagged releases
+  # are never cancelled.
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 defaults:
   run:
@@ -20,42 +23,49 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      prerelease: ${{ steps.meta.outputs.prerelease }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      channel: ${{ steps.meta.outputs.channel }}
     steps:
       - uses: actions/checkout@v6
 
-      - name: Validate tag against project versions
+      - name: Resolve the release version
         id: meta
         run: |
-          version="${GITHUB_REF_NAME#v}"
           repo_version="$(sed -n 's/^ferocast.version=//p' gradle.properties | tr -d '\r')"
           repo_code="$(sed -n 's/^ferocast.versionCode=//p' gradle.properties | tr -d '\r')"
-          ios_version="$(sed -n 's/^MARKETING_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
-          ios_code="$(sed -n 's/^CURRENT_PROJECT_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            ios_version="$(sed -n 's/^MARKETING_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
+            ios_code="$(sed -n 's/^CURRENT_PROJECT_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
 
-          if [[ -z "$version" || "$version" != "$repo_version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match ferocast.version=$repo_version in gradle.properties"
-            exit 1
-          fi
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME is not a SemVer version"
-            exit 1
-          fi
-          if [[ "$version" != "$ios_version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match MARKETING_VERSION=$ios_version in iosApp/Configuration/Config.xcconfig"
-            exit 1
-          fi
-          if [[ "$repo_code" != "$ios_code" ]]; then
-            echo "::error::ferocast.versionCode=$repo_code does not match CURRENT_PROJECT_VERSION=$ios_code in iosApp/Configuration/Config.xcconfig"
-            exit 1
+            if [[ -z "$version" || "$version" != "$repo_version" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match ferocast.version=$repo_version in gradle.properties"
+              exit 1
+            fi
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME is not a SemVer version"
+              exit 1
+            fi
+            if [[ "$version" != "$ios_version" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match MARKETING_VERSION=$ios_version in iosApp/Configuration/Config.xcconfig"
+              exit 1
+            fi
+            if [[ "$repo_code" != "$ios_code" ]]; then
+              echo "::error::ferocast.versionCode=$repo_code does not match CURRENT_PROJECT_VERSION=$ios_code in iosApp/Configuration/Config.xcconfig"
+              exit 1
+            fi
+            channel="stable"
+          else
+            base="${repo_version%%-*}"
+            base="${base%%+*}"
+            version="${base}-unstable.$(date -u +%Y%m%d).${GITHUB_SHA::7}"
+            channel="unstable"
           fi
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$version" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "version_code=$repo_code" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "Resolved $channel version $version ($repo_code)"
 
   test:
     needs: prepare
@@ -125,7 +135,9 @@ jobs:
           FEROCAST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           FEROCAST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           FEROCAST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: bash ./gradlew :androidApp:assembleRelease :tvApp:assembleRelease --stacktrace
+          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+        run: bash ./gradlew -Pferocast.version="$VERSION" -Pferocast.versionCode="$VERSION_CODE" :androidApp:assembleRelease :tvApp:assembleRelease --stacktrace
 
       - name: Collect APKs
         env:
@@ -138,12 +150,12 @@ jobs:
             echo "::error::Signed APK outputs were not found"
             exit 1
           fi
-          cp "$phone" "dist/FerocastClient-${VERSION}-android.apk"
-          cp "$tv" "dist/FerocastTV-${VERSION}-android.apk"
+          cp "$phone" "dist/ferocast-client-${VERSION}-android.apk"
+          cp "$tv" "dist/ferocast-tv-${VERSION}-android.apk"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: android
+          name: release-android
           path: dist/*
           if-no-files-found: error
 
@@ -190,7 +202,10 @@ jobs:
           }
 
       - name: Build desktop installer
-        run: bash ./gradlew :desktopApp:${{ matrix.task }} --stacktrace
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+        run: bash ./gradlew -Pferocast.version="$VERSION" -Pferocast.versionCode="$VERSION_CODE" :desktopApp:${{ matrix.task }} --stacktrace
 
       - name: Collect installer
         env:
@@ -202,11 +217,11 @@ jobs:
             echo "::error::Desktop installer output was not found"
             exit 1
           fi
-          cp "$installer" "dist/FerocastClient-${VERSION}-${{ matrix.asset }}"
+          cp "$installer" "dist/ferocast-client-${VERSION}-${{ matrix.asset }}"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: desktop-${{ matrix.asset }}
+          name: release-desktop-${{ matrix.asset }}
           path: dist/*
           if-no-files-found: error
 
@@ -227,6 +242,9 @@ jobs:
         run: xcodebuild -version
 
       - name: Build unsigned iOS archive
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
         run: |
           xcodebuild \
             -project iosApp/iosApp.xcodeproj \
@@ -234,6 +252,8 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/FerocastClient.xcarchive" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$VERSION_CODE" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -252,40 +272,21 @@ jobs:
           rm -rf "$RUNNER_TEMP/Payload"
           mkdir -p "$RUNNER_TEMP/Payload" dist
           cp -R "$app" "$RUNNER_TEMP/Payload/"
-          (cd "$RUNNER_TEMP" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/dist/FerocastClient-${VERSION}-ios.ipa")
+          (cd "$RUNNER_TEMP" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/dist/ferocast-client-${VERSION}-ios.ipa")
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ios
+          name: release-ios
           path: dist/*
           if-no-files-found: error
 
-  release:
+  publish:
     needs: [prepare, test, android, desktop, ios]
-    runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
-        run: |
-          ls -l dist
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$TAG"
-            gh release upload "$TAG" dist/* --clobber
-          else
-            args=(--title "$TAG" --generate-notes)
-            if [[ "$PRERELEASE" == "true" ]]; then
-              args+=(--prerelease)
-            fi
-            gh release create "$TAG" dist/* "${args[@]}"
-          fi
+    uses: loopthread/.github/.github/workflows/publish.yml@main
+    with:
+      app: ferocast-client
+      channel: ${{ needs.prepare.outputs.channel }}
+      version: ${{ needs.prepare.outputs.version }}
+      artifact-pattern: "release-*"

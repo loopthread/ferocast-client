@@ -73,19 +73,21 @@ Android release signing reads `FEROCAST_KEYSTORE_PATH`, `FEROCAST_KEYSTORE_PASSW
 
 ## Releasing
 
-CI runs the shared test suite on pushes to `main` and pull requests. Pushing a SemVer tag such as `v0.1.0` builds and publishes a GitHub Release with:
+CI runs the shared test suite on pushes to `main` and pull requests. Releases are managed by `release-please`: merge its release PR to create the `vX.Y.Z` tag. The tag builds and publishes a GitHub Release through the shared `loopthread/.github` workflow with:
 
-- `FerocastClient-<version>-android.apk`
-- `FerocastTV-<version>-android.apk`
-- `FerocastClient-<version>-windows-x64.msi`
-- `FerocastClient-<version>-linux-x64.deb`
-- `FerocastClient-<version>-macos-arm64.dmg`
-- `FerocastClient-<version>-macos-x64.dmg`
-- `FerocastClient-<version>-ios.ipa`
+- `ferocast-client-<version>-android.apk`
+- `ferocast-tv-<version>-android.apk`
+- `ferocast-client-<version>-windows-x64.msi`
+- `ferocast-client-<version>-linux-x64.deb`
+- `ferocast-client-<version>-macos-arm64.dmg`
+- `ferocast-client-<version>-macos-x64.dmg`
+- `ferocast-client-<version>-ios.ipa`
+
+Every push to `main` also publishes a single moving `unstable` prerelease with the same artifacts, stamped `v<base>-unstable.<YYYYMMDD>.<short-sha>`.
 
 Desktop packaging is host-OS specific, so the release workflow uses one runner per OS and two macOS runners for arm64 and x64.
 
-Before tagging, bump `ferocast.version` and `ferocast.versionCode` in `gradle.properties`, and `MARKETING_VERSION` plus `CURRENT_PROJECT_VERSION` in `iosApp/Configuration/Config.xcconfig`. The tag must match `ferocast.version`/`MARKETING_VERSION`, and `ferocast.versionCode` must match `CURRENT_PROJECT_VERSION`.
+Do not edit version files by hand: release-please updates `version.txt`, `ferocast.version` in `gradle.properties`, and `MARKETING_VERSION` in `iosApp/Configuration/Config.xcconfig`. `ferocast.versionCode` and `CURRENT_PROJECT_VERSION` are still bumped manually and must match each other.
 
 Android releases require these repository secrets: `ANDROID_KEYSTORE_BASE64` (base64 of the `.jks`; `base64 -w 0 release.jks` on Linux, `base64 -i release.jks` on macOS), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
 

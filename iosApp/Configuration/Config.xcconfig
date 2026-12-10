@@ -4,4 +4,6 @@ PRODUCT_NAME=Ferocast Client
 PRODUCT_BUNDLE_IDENTIFIER=io.github.loopthread.ferocastclient.FerocastClient
 
 CURRENT_PROJECT_VERSION=3
+// x-release-please-start-version
 MARKETING_VERSION=0.1.2
+// x-release-please-end
