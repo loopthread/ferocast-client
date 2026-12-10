@@ -31,11 +31,11 @@ jobs:
       - name: Resolve the release version
         id: meta
         run: |
-          repo_version="$(sed -n 's/^ferocast.version=//p' gradle.properties | tr -d '\r' | awk '{print $1}')"
+          repo_version="$(sed -n 's/^ferocast.version=//p' gradle.properties | tr -d '\r')"
           repo_code="$(sed -n 's/^ferocast.versionCode=//p' gradle.properties | tr -d '\r')"
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
-            ios_version="$(sed -n 's/^MARKETING_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r' | awk '{print $1}')"
+            ios_version="$(sed -n 's/^MARKETING_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
             ios_code="$(sed -n 's/^CURRENT_PROJECT_VERSION=//p' iosApp/Configuration/Config.xcconfig | tr -d '\r')"
 
             if [[ -z "$version" || "$version" != "$repo_version" ]]; then
