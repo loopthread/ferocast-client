@@ -17,7 +17,8 @@
           "type": "generic",
           "path": "iosApp/Configuration/Config.xcconfig"
         }
-      ]
+      ],
+      "include-component-in-tag": false
     }
   }
 }
