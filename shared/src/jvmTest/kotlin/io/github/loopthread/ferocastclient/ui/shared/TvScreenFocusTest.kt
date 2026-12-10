@@ -154,9 +154,11 @@ class TvScreenFocusTest {
     fun settingsUpdateReplacementMovesFocusToNextNeighbour() = runComposeUiTest {
         Dispatchers.setMain(Dispatchers.Unconfined)
         val container = testContainer(MockEngine { respond("{}", HttpStatusCode.OK) })
+        // v0.0.0 is never newer than the running build, so the check reports
+        // UpToDate whatever version the app itself is stamped with.
         val releases = """
             [
-              {"tag_name":"v0.1.0","draft":false,"prerelease":false,"body":"","assets":[]}
+              {"tag_name":"v0.0.0","draft":false,"prerelease":false,"body":"","assets":[]}
             ]
         """.trimIndent()
         val updateEngine = MockEngine {
