@@ -198,7 +198,7 @@ Run:
 ```
 
 Once a release tag contains `openapi.json`, switch to the tag, e.g.
-`./scripts/update-contract.sh v0.2.0`.
+`./scripts/update-contract.sh vX.Y.Z`.
 
 ## Phase 3 — contract checks in client CI
 
