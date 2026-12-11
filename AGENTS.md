@@ -23,6 +23,13 @@ No ktlint, detekt, or formatter is configured; follow Kotlin official style.
 - `PlayerScreen.kt` is duplicated in `androidApp` and `tvApp` and has diverged: the TV version adds D-pad/focus handling and track selection. Update both deliberately.
 - `AppDestination.Player` intentionally carries only `hash` + `fileIndex`, never a token-bearing stream URL; resolve `api.streamUrl(...)` at render time.
 
+## Icons and store art
+
+- The icon kit in `loopthread/ferocast` (`icons/`) is the source of truth; the launcher PNGs, TV banner, iOS icon and desktop icon here are rasterized from it. Regenerate rather than edit them, and keep new variants out of this repo.
+- `icon-full.svg` is the full-bleed native master, `icon.svg` the rounded desktop icon, `banner.svg` the 16:9 TV banner.
+- Android launchers are 48/72/96/144/192 px for mdpi through xxxhdpi. TV banners are mdpi 160 × 90, hdpi 240 × 135, xhdpi 320 × 180, xxhdpi 480 × 270 and xxxhdpi 640 × 360; `tvApp`'s manifest already points at `@mipmap/banner`.
+- Render with `rsvg-convert -w <width> -h <height> icons/<file>.svg -o <target>`. iOS `app-icon-1024.png` comes from `icon-full.svg` at 1024 px; `desktopApp` ships `ferocast-icon.png` (512 px, `icon.svg`) plus the `.ico`/`.icns` derived from it.
+
 ## Tests
 
 - Viewmodel tests use Ktor `MockEngine` via `testContainer(...)` (`shared/src/jvmTest/.../TestAppContainer.kt`).
