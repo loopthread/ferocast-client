@@ -284,7 +284,7 @@ jobs:
     needs: [prepare, test, android, desktop, ios]
     permissions:
       contents: write
-    uses: loopthread/.github/.github/workflows/publish.yml@main
+    uses: loopthread/workflows/.github/workflows/publish.yml@main
     with:
       app: ferocast-client
       channel: ${{ needs.prepare.outputs.channel }}
