@@ -83,7 +83,7 @@ CI runs the shared test suite on pushes to `main` and pull requests. Releases ar
 - `ferocast-client-<version>-macos-x64.dmg`
 - `ferocast-client-<version>-ios.ipa`
 
-Every push to `main` also publishes a single moving `unstable` prerelease with the same artifacts, stamped `v<base>-unstable.<YYYYMMDD>.<short-sha>`.
+Every push to `main` that changes code also publishes a single moving `unstable` prerelease with the same artifacts, stamped `v<base>-unstable.<YYYYMMDD>.<short-sha>`.
 
 Desktop packaging is host-OS specific, so the release workflow uses one runner per OS and two macOS runners for arm64 and x64.
 
