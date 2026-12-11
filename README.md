@@ -73,7 +73,7 @@ Android release signing reads `FEROCAST_KEYSTORE_PATH`, `FEROCAST_KEYSTORE_PASSW
 
 ## Releasing
 
-CI runs the shared test suite on pushes to `main` and pull requests. Releases are managed by `release-please`: merging its release PR only bumps versions. Publishing requires pushing the `vX.Y.Z` tag manually; the tag builds and publishes a GitHub Release through the shared `loopthread/.github` workflow with:
+CI runs the shared test suite on pushes to `main` and pull requests. Releases are managed by `release-please`: merging its release PR only bumps versions. Publishing requires pushing the `vX.Y.Z` tag manually; the tag builds and publishes a GitHub Release through the shared `loopthread/workflows` workflow with:
 
 - `ferocast-client-<version>-android.apk`
 - `ferocast-tv-<version>-android.apk`
