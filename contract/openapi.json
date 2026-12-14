@@ -6,7 +6,7 @@
     "license": {
       "name": ""
     },
-    "version": "1.0.0"
+    "version": "1.2.0"
   },
   "paths": {
     "/api/v1/admin/backup": {
@@ -402,6 +402,101 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "handlers::auth"
+        ],
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid role"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/users/{username}/password": {
+      "put": {
+        "tags": [
+          "handlers::auth"
+        ],
+        "operationId": "reset_password",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password reset"
+          },
+          "400": {
+            "description": "Invalid password"
           },
           "404": {
             "description": "Not found"
@@ -1973,6 +2068,42 @@
           }
         ]
       }
+    },
+    "/viewed/{hash}/{file_index}": {
+      "delete": {
+        "tags": [
+          "handlers::viewed"
+        ],
+        "operationId": "unmark",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2521,6 +2652,12 @@
             "type": "string",
             "default": ""
           },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix timestamp when the item was added to the library.",
+            "default": 0
+          },
           "id": {
             "type": "string",
             "default": ""
@@ -2661,6 +2798,18 @@
             "type": "string"
           }
         }
+      },
+      "ResetPasswordReq": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "SessionView": {
         "type": "object",
@@ -2886,6 +3035,11 @@
           "poster": {
             "type": "string"
           },
+          "saved_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix timestamp when the torrent was first added."
+          },
           "seeds": {
             "type": "integer",
             "format": "int32",
@@ -3067,6 +3221,7 @@
         "required": [
           "current",
           "latest",
+          "channel",
           "available",
           "checked_at"
         ],
@@ -3079,6 +3234,10 @@
           },
           "available": {
             "type": "boolean"
+          },
+          "channel": {
+            "type": "string",
+            "description": "Release channel used for this check (`stable` or `unstable`)."
           },
           "checked_at": {
             "type": "integer",
@@ -3123,6 +3282,18 @@
         },
         "additionalProperties": false
       },
+      "UpdateUserReq": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UserReq": {
         "type": "object",
         "required": [
@@ -3142,9 +3313,13 @@
       "UserView": {
         "type": "object",
         "required": [
-          "username"
+          "username",
+          "role"
         ],
         "properties": {
+          "role": {
+            "type": "string"
+          },
           "username": {
             "type": "string"
           }
@@ -3158,6 +3333,11 @@
           "time_code"
         ],
         "properties": {
+          "duration": {
+            "type": "number",
+            "format": "double",
+            "description": "File duration in seconds, when the player reported it."
+          },
           "file_index": {
             "type": "integer",
             "minimum": 0
@@ -3168,6 +3348,10 @@
           "time_code": {
             "type": "number",
             "format": "double"
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Explicitly marked as finished, independent of the saved position."
           }
         }
       }
