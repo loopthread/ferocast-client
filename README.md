@@ -21,9 +21,9 @@ Download from the [releases page](https://github.com/loopthread/ferocast-client/
 
 - Android: `ferocast-client-<version>-android.apk`
 - Android TV: `ferocast-tv-<version>-android.apk`
-- Windows: `ferocast-client-<version>-windows-x64.msi`
-- Linux: `ferocast-client-<version>-linux-x64.deb`
-- macOS: `ferocast-client-<version>-macos-arm64.dmg` or `ferocast-client-<version>-macos-x64.dmg`
+- Windows: `ferocast-client-<version>-windows-amd64.msi`
+- Linux: `ferocast-client-<version>-linux-x86_64.AppImage` or `ferocast-client-<version>-linux-x86_64.tar.gz`
+- macOS: `ferocast-client-<version>-macos-arm64.dmg`
 - iOS: `ferocast-client-<version>-ios.ipa`
 
 The IPA is unsigned; use a sideloading tool such as Sideloadly or AltStore to re-sign it with your Apple ID.

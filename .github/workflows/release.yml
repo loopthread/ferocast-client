@@ -181,20 +181,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # jpackage installers are host-OS specific; macOS is built for both arches.
+        # Stable desktop artifacts follow release-contract §8 exactly:
+        # Windows x86_64 MSI, macOS arm64 DMG, Linux AppImage + binary tarball.
+        # (Linux arm64 is omitted; see the documented exception in AGENTS.md.)
         include:
           - os: ubuntu-latest
-            task: packageDeb
-            asset: linux-x64.deb
+            task: packageAppImage
+            asset: linux-x86_64.AppImage
           - os: windows-latest
             task: packageMsi
-            asset: windows-x64.msi
+            asset: windows-amd64.msi
           - os: macos-15
             task: packageDmg
             asset: macos-arm64.dmg
-          - os: macos-15-intel
-            task: packageDmg
-            asset: macos-x64.dmg
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -207,9 +206,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Install Linux packaging tools
+      - name: Download appimagetool
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot
+        run: |
+          curl -fL -o "$RUNNER_TEMP/appimagetool-x86_64.AppImage" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
 
       - name: Ensure WiX Toolset
         if: runner.os == 'Windows'
@@ -228,14 +230,23 @@ jobs:
       - name: Collect installer
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool-x86_64.AppImage
         run: |
           mkdir -p dist
-          installer="$(find desktopApp/build/compose/binaries/main -type f \( -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \) | head -n1)"
-          if [[ -z "$installer" ]]; then
-            echo "::error::Desktop installer output was not found"
-            exit 1
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            # packageAppImage produced the jpackage app-image that the script
+            # turns into the §8 AppImage + binary tarball pair.
+            bash scripts/package-linux.sh \
+              "desktopApp/build/compose/binaries/main/app/io.github.loopthread.ferocastclient" \
+              dist "$VERSION"
+          else
+            installer="$(find desktopApp/build/compose/binaries/main -type f \( -name '*.msi' -o -name '*.dmg' \) | head -n1)"
+            if [[ -z "$installer" ]]; then
+              echo "::error::Desktop installer output was not found"
+              exit 1
+            fi
+            cp "$installer" "dist/ferocast-client-${VERSION}-${{ matrix.asset }}"
           fi
-          cp "$installer" "dist/ferocast-client-${VERSION}-${{ matrix.asset }}"
 
       - uses: actions/upload-artifact@v7
         with:

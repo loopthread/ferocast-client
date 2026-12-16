@@ -3,14 +3,14 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 val releaseVersion: String = providers.gradleProperty("ferocast.version").get()
 val releaseVersionCode: String = providers.gradleProperty("ferocast.versionCode").get()
 // jpackage requires numeric versions for MSI/DMG app metadata. Keep the full
-// SemVer string in tags, asset names, and DEB metadata; use only the core
-// MAJOR.MINOR.PATCH where numeric components are required.
+// SemVer string in tags and asset names; use only the core MAJOR.MINOR.PATCH
+// where numeric components are required.
 val installerVersion = releaseVersion.substringBefore('-').substringBefore('+')
 // jpackage's MacAppBundler rejects an app-version whose first number is 0, so
 // a 0.x release cannot be passed to jpackage on macOS. Use a placeholder for
 // the bundle; scripts/package-macos-dmg.sh patches CFBundleShortVersionString
-// back to the real release version when assembling the DMG. Windows MSI and Linux
-// DEB keep the canonical numeric version.
+// back to the real release version when assembling the DMG. Windows MSI and
+// Linux AppImage keep the canonical numeric version.
 val macOSBundleVersion = "1.0.0"
 
 plugins {
@@ -43,7 +43,9 @@ compose.desktop {
         packagingJdkHome.orNull?.let { javaHome = it }
 
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            // Stable desktop artifacts follow release-contract §8: DMG, MSI, and
+            // AppImage (the Linux binary archive is the distributable, tarred in CI).
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.AppImage)
             packageName = "io.github.loopthread.ferocastclient"
             // The app-image, MSI, and DMG versions accept only numeric SemVer
             // core components; the canonical version stays in asset filenames
@@ -67,7 +69,6 @@ compose.desktop {
                 iconFile.set(project.file("src/main/resources/ferocast-icon.icns"))
             }
             linux {
-                debPackageVersion = releaseVersion
                 iconFile.set(project.file("src/main/resources/ferocast-icon.png"))
             }
         }

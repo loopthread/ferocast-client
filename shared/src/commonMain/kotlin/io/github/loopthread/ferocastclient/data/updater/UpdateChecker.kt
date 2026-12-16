@@ -48,21 +48,17 @@ class UpdateChecker(
             val (version, release) = latest
             if (version <= currentVersion) return UpdateCheckResult.UpToDate
 
+            val assets = manifestBackedAssets(version, release)
+                ?: return UpdateCheckResult.Failed(
+                    "The latest release has no usable manifest.json; refusing to update.",
+                )
+
             UpdateCheckResult.Available(
                 UpdateInfo(
                     version = version,
                     tagName = release.tagName,
                     notes = release.body.orEmpty(),
-                    assets = release.assets.mapNotNull { asset ->
-                        asset.downloadUrl.takeIf { it.isNotBlank() }?.let { url ->
-                            UpdateAsset(
-                                name = asset.name,
-                                size = asset.size,
-                                url = url,
-                                digest = asset.digest,
-                            )
-                        }
-                    },
+                    assets = assets,
                 ),
             )
         } catch (e: CancellationException) {
@@ -70,5 +66,34 @@ class UpdateChecker(
         } catch (e: Exception) {
             UpdateCheckResult.Failed(e.message ?: "Could not check for updates")
         }
+    }
+
+    /**
+     * Intersects the release assets with its `manifest.json` (release-contract §4/§5):
+     * only manifest-listed assets are offered, sized and checksummed from the manifest.
+     * Returns null when the manifest is missing or does not describe this release.
+     */
+    private suspend fun manifestBackedAssets(version: ReleaseVersion, release: GithubRelease): List<UpdateAsset>? {
+        val manifestAsset = release.assets.firstOrNull { it.name == "manifest.json" && it.downloadUrl.isNotBlank() }
+            ?: return null
+        val manifest = api.fetchManifest(manifestAsset.downloadUrl)
+        if (manifest.schemaVersion != 1) return null
+        if (manifest.version != version.toString()) return null
+        if (manifest.tag.isNotBlank() && manifest.tag != release.tagName) return null
+
+        val entries = manifest.assets.associateBy { it.name }
+        val assets = release.assets.mapNotNull { asset ->
+            val entry = entries[asset.name] ?: return@mapNotNull null
+            if (asset.downloadUrl.isBlank() || !SHA_256_HEX.matches(entry.sha256)) {
+                return@mapNotNull null
+            }
+            UpdateAsset(
+                name = asset.name,
+                size = entry.size,
+                url = asset.downloadUrl,
+                digest = "sha256:${entry.sha256.lowercase()}",
+            )
+        }
+        return assets.takeIf { it.isNotEmpty() }
     }
 }

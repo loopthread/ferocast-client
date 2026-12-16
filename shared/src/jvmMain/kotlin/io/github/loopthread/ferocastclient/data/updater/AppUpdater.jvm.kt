@@ -21,6 +21,7 @@ actual fun hashFileSha256(path: String): String {
 actual suspend fun installUpdate(update: UpdateInfo, assetMatcher: ((String) -> Boolean)?) {
     val asset = selectDesktopAsset(
         assets = update.assets,
+        version = update.version,
         osName = System.getProperty("os.name").orEmpty(),
         osArchitecture = System.getProperty("os.arch").orEmpty(),
     ) ?: throw UpdateDownloadException("This release does not contain an installer for this operating system.")
