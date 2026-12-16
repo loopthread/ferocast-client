@@ -27,6 +27,10 @@ data class DashboardUiState(
 )
 
 class DashboardViewModel(private val container: AppContainer) : ViewModel() {
+    /** Last TV-focused row poster, for restoring focus when returning from its detail. */
+    var lastFocusedPosterId: Long? = null
+    var lastFocusedRowTitle: String? = null
+
     private val _state = MutableStateFlow(DashboardUiState())
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
     private var loadJob: Job? = null

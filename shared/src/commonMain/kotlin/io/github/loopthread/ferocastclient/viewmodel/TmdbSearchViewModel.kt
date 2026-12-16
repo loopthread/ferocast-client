@@ -26,6 +26,9 @@ data class TmdbSearchUiState(
 }
 
 class TmdbSearchViewModel(private val container: AppContainer) : ViewModel() {
+    /** Last TV-focused result ("mediaType-id"), for restoring focus after its detail. */
+    var lastFocusedResultKey: String? = null
+
     private val _state = MutableStateFlow(TmdbSearchUiState())
     val state: StateFlow<TmdbSearchUiState> = _state.asStateFlow()
     private var requestJob: Job? = null

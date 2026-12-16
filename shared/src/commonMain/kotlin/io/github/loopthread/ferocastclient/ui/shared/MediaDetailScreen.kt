@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,13 +55,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -111,6 +119,7 @@ fun MediaDetailScreen(
 
     val backFocus = remember { FocusRequester() }
     val removeFocus = remember { FocusRequester() }
+    val primaryActionFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
     val membershipRetryFocus = remember { FocusRequester() }
     val cancelRemoveFocus = remember { FocusRequester() }
@@ -147,9 +156,11 @@ fun MediaDetailScreen(
     }
 
     LaunchedEffect(screenHasFocus, railFocused.value, confirmRemove, config.isTv) {
-        if (config.isTv && !initialFocusDone && !screenHasFocus && !railFocused.value && !confirmRemove) {
+        if (config.isTv && !initialFocusDone && !screenHasFocus && !confirmRemove) {
             // Back lives outside the lazy content. Focusing it gives this screen a stable entry
-            // point without asking the list to scroll its hero artwork out of view.
+            // point without asking the list to scroll its hero artwork out of view. The rail
+            // check is intentionally absent here: on entry focus may have fallen back to the
+            // rail when the opening poster left composition, and the detail should still win.
             initialFocusDone = backFocus.requestFocusWhenReady()
         }
     }
@@ -276,7 +287,11 @@ fun MediaDetailScreen(
                                 .padding(horizontal = if (config.isTv) 40.dp else 16.dp),
                             verticalArrangement = Arrangement.spacedBy(if (config.isTv) 20.dp else 16.dp),
                         ) {
-                            DetailHero(details = details, config = config)
+                            DetailHero(
+                                details = details,
+                                config = config,
+                                primaryActionFocus = primaryActionFocus,
+                            )
                             if (state.isLoading || state.isCheckingMembership) {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
@@ -309,6 +324,7 @@ fun MediaDetailScreen(
                                 playable = playable,
                                 config = config,
                                 removeFocus = removeFocus,
+                                primaryActionFocus = primaryActionFocus,
                                 onPlay = onPlay,
                                 onAdd = {
                                     focusRemoveAfterAdd = config.isTv
@@ -510,6 +526,7 @@ private fun DetailLoading(
 private fun DetailHero(
     details: MediaDetails,
     config: PlatformUiConfig,
+    primaryActionFocus: FocusRequester,
 ) {
     val heroShape = MaterialTheme.shapes.extraLarge
     BoxWithConstraints(
@@ -528,6 +545,14 @@ private fun DetailHero(
                 // into view, and Down returns to the primary action.
                 if (config.isTv) {
                     Modifier
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                primaryActionFocus.requestFocus()
+                            } else {
+                                false
+                            }
+                        }
+                        .focusProperties { down = primaryActionFocus }
                         .focusHighlight(shape = heroShape)
                         .focusable()
                         .semantics { contentDescription = "Artwork for ${details.title}" }
@@ -716,6 +741,7 @@ private fun DetailActionBar(
     playable: Pair<String, FileInfo>?,
     config: PlatformUiConfig,
     removeFocus: FocusRequester,
+    primaryActionFocus: FocusRequester,
     onPlay: (String, String, Int) -> Unit,
     onAdd: () -> Unit,
     onRemove: () -> Unit,
@@ -736,7 +762,7 @@ private fun DetailActionBar(
                 if (config.supportsInAppPlayback && config.supportsVideoFormat(file.path)) {
                     Button(
                         onClick = { onPlay(streamUrl(hash, file.id), hash, file.id) },
-                        modifier = Modifier.tvFocus(config),
+                        modifier = Modifier.tvFocus(config, primaryActionFocus),
                     ) {
                         DetailActionContent(AppIcons.Play, "Play")
                     }
@@ -745,7 +771,7 @@ private fun DetailActionBar(
                     // playback is unavailable, so present it as one.
                     Button(
                         onClick = { onExternalStream(hash, file.id) },
-                        modifier = Modifier.tvFocus(config),
+                        modifier = Modifier.tvFocus(config, primaryActionFocus),
                     ) {
                         DetailActionContent(AppIcons.OpenExternal, "Open externally")
                     }
@@ -755,7 +781,15 @@ private fun DetailActionBar(
                 Button(
                     onClick = onAdd,
                     enabled = state.canAdd,
-                    modifier = Modifier.tvFocus(config),
+                    modifier = Modifier
+                        .then(
+                            if (config.isTv && playable == null) {
+                                Modifier.focusRequester(primaryActionFocus)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .tvFocus(config),
                 ) {
                     DetailActionContent(AppIcons.Add, if (state.adding) "Adding…" else "Add to library")
                 }
@@ -763,7 +797,15 @@ private fun DetailActionBar(
             if (details.trailerKey.isNotBlank()) {
                 OutlinedButton(
                     onClick = { onExternalUrl("https://www.youtube.com/watch?v=${details.trailerKey}") },
-                    modifier = Modifier.tvFocus(config),
+                    modifier = Modifier
+                        .then(
+                            if (config.isTv && playable == null && state.inLibrary) {
+                                Modifier.focusRequester(primaryActionFocus)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .tvFocus(config),
                 ) {
                     DetailActionContent(AppIcons.OpenExternal, "Open trailer")
                 }
@@ -782,7 +824,15 @@ private fun DetailActionBar(
                     onClick = onRemove,
                     enabled = state.canRemove,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.tvFocus(config, removeFocus),
+                    modifier = Modifier
+                        .then(
+                            if (config.isTv && playable == null && details.trailerKey.isBlank()) {
+                                Modifier.focusRequester(primaryActionFocus)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .tvFocus(config, removeFocus),
                 ) {
                     DetailActionContent(AppIcons.LinkOff, "Remove from library")
                 }
@@ -1028,6 +1078,12 @@ private fun TorrentCard(
     }
     val videos = remember(displayed.files) { displayed.files.filter { isVideoFile(it.path) } }
     val hiddenFiles = displayed.files.size - videos.size
+    val expandedFilesBringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(expanded, videos) {
+        if (expanded && videos.isNotEmpty()) {
+            expandedFilesBringIntoView.bringIntoView()
+        }
+    }
     val progress = percent(displayed.downloaded, displayed.size)
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -1110,7 +1166,7 @@ private fun TorrentCard(
                 if (videos.isEmpty()) {
                     DetailInlineMessage(AppIcons.Movie, "No video files in this torrent.")
                 } else {
-                    videos.forEach { file ->
+                    videos.forEachIndexed { index, file ->
                         LinkedVideoFile(
                             file = file,
                             hash = displayed.hash,
@@ -1118,6 +1174,7 @@ private fun TorrentCard(
                             onPlay = onPlay,
                             onExternal = onExternal,
                             streamUrl = streamUrl,
+                            bringIntoViewRequester = if (index == 0) expandedFilesBringIntoView else null,
                         )
                     }
                 }
@@ -1137,13 +1194,22 @@ private fun LinkedVideoFile(
     onPlay: (String, String, Int) -> Unit,
     onExternal: (String, Int) -> Unit,
     streamUrl: (String, Int) -> String,
+    bringIntoViewRequester: BringIntoViewRequester? = null,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         val compact = !config.isTv && maxWidth < 360.dp
         if (compact) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LinkedVideoFileInfo(file)
-                LinkedVideoFileActions(file, hash, config, onPlay, onExternal, streamUrl)
+                LinkedVideoFileActions(
+                    file = file,
+                    hash = hash,
+                    config = config,
+                    onPlay = onPlay,
+                    onExternal = onExternal,
+                    streamUrl = streamUrl,
+                    bringIntoViewRequester = bringIntoViewRequester,
+                )
             }
         } else {
             Row(
@@ -1151,7 +1217,15 @@ private fun LinkedVideoFile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LinkedVideoFileInfo(file, modifier = Modifier.weight(1f))
-                LinkedVideoFileActions(file, hash, config, onPlay, onExternal, streamUrl)
+                LinkedVideoFileActions(
+                    file = file,
+                    hash = hash,
+                    config = config,
+                    onPlay = onPlay,
+                    onExternal = onExternal,
+                    streamUrl = streamUrl,
+                    bringIntoViewRequester = bringIntoViewRequester,
+                )
             }
         }
     }
@@ -1192,24 +1266,34 @@ private fun LinkedVideoFileActions(
     onPlay: (String, String, Int) -> Unit,
     onExternal: (String, Int) -> Unit,
     streamUrl: (String, Int) -> String,
+    bringIntoViewRequester: BringIntoViewRequester? = null,
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Column(
+        modifier = Modifier.then(
+            bringIntoViewRequester?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier,
+        ),
     ) {
-        if (config.supportsInAppPlayback && config.supportsVideoFormat(file.path)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (config.supportsInAppPlayback && config.supportsVideoFormat(file.path)) {
+                TextButton(
+                    onClick = { onPlay(streamUrl(hash, file.id), hash, file.id) },
+                    modifier = Modifier.tvFocus(config),
+                ) {
+                    DetailActionContent(AppIcons.Play, "Play")
+                }
+            }
             TextButton(
-                onClick = { onPlay(streamUrl(hash, file.id), hash, file.id) },
+                onClick = { onExternal(hash, file.id) },
                 modifier = Modifier.tvFocus(config),
             ) {
-                DetailActionContent(AppIcons.Play, "Play")
+                DetailActionContent(AppIcons.OpenExternal, "Open externally")
             }
         }
-        TextButton(
-            onClick = { onExternal(hash, file.id) },
-            modifier = Modifier.tvFocus(config),
-        ) {
-            DetailActionContent(AppIcons.OpenExternal, "Open externally")
+        if (bringIntoViewRequester != null) {
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

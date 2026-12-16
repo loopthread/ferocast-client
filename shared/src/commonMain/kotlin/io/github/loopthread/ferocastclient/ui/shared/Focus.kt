@@ -2,6 +2,7 @@ package io.github.loopthread.ferocastclient.ui.shared
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,7 @@ fun Modifier.focusHighlight(
     shape: Shape = RoundedCornerShape(percent = 50),
     scaleFactor: Float = 1f,
     borderWidth: Dp = 2.dp,
+    onFocused: (() -> Unit)? = null,
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(
@@ -56,7 +58,10 @@ fun Modifier.focusHighlight(
     // The crisp line must contrast with filled primary buttons as well as dark cards.
     val ringColor = MaterialTheme.colorScheme.onSurface
 
-    onFocusChanged { focused = it.isFocused }
+    onFocusChanged {
+        focused = it.isFocused
+        if (it.isFocused) onFocused?.invoke()
+    }
         .then(
             if (scaleFactor != 1f) {
                 Modifier.graphicsLayer {
@@ -102,6 +107,28 @@ suspend fun FocusRequester.requestFocusWhenReady(): Boolean {
     if (runCatching { requestFocus() }.getOrDefault(false)) return true
     delay(64)
     return runCatching { requestFocus() }.getOrDefault(false)
+}
+
+/**
+ * Scrolls [index] into view when focus moves to it, keeping the poster caption (the
+ * bottom of the card) visible. Cards that are taller than the grid viewport are
+ * bottom-aligned instead of top-aligned, so the focused title never sits below the edge.
+ */
+suspend fun LazyGridState.scrollFocusedItemIntoView(index: Int) {
+    val gridInfo = layoutInfo
+    val item = gridInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    val viewportHeight = gridInfo.viewportEndOffset - gridInfo.viewportStartOffset
+    val itemHeight = item?.size?.height
+        ?: gridInfo.visibleItemsInfo.firstOrNull()?.size?.height
+        ?: 0
+    val bottomAlignOffset = (itemHeight - viewportHeight).coerceAtLeast(0)
+    if (
+        item == null ||
+        item.offset.y < gridInfo.viewportStartOffset ||
+        item.offset.y + item.size.height > gridInfo.viewportEndOffset
+    ) {
+        scrollToItem(index, bottomAlignOffset)
+    }
 }
 
 /** Lets a focused child action consume Center/Enter before a parent text field starts editing. */

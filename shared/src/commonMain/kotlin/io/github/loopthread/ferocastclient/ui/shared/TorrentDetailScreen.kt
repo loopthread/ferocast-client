@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -54,7 +53,6 @@ import io.github.loopthread.ferocastclient.data.api.AppContainer
 import io.github.loopthread.ferocastclient.data.model.FileInfo
 import io.github.loopthread.ferocastclient.data.model.TorrentInfo
 import io.github.loopthread.ferocastclient.data.model.TorrentStats
-import io.github.loopthread.ferocastclient.ui.LocalRailFocused
 import io.github.loopthread.ferocastclient.util.formatBytes
 import io.github.loopthread.ferocastclient.util.formatSpeed
 import io.github.loopthread.ferocastclient.util.isVideoFile
@@ -77,7 +75,6 @@ fun TorrentDetailScreen(
     streamUrlMinter: ExternalStreamUrlMinter? = null,
 ) {
     val state by viewModel.state.collectAsState()
-    val railFocused = LocalRailFocused.current
     val externalOpen = rememberExternalOpenState(
         opener = onExternalOpen,
         streamUrlMinter = streamUrlMinter ?: { hash, fileId -> container.api.mintStreamUrl(hash, fileId) },
@@ -90,7 +87,6 @@ fun TorrentDetailScreen(
     val filesRetryFocus = remember { FocusRequester() }
     val mutationRetryFocus = remember { FocusRequester() }
     var initialFocusDone by remember(viewModel) { mutableStateOf(false) }
-    var screenHasFocus by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -120,16 +116,13 @@ fun TorrentDetailScreen(
         state.filesLoading,
         state.error,
         state.filesError,
-        railFocused.value,
         listState,
     ) {
         if (
             config.isTv &&
             !initialFocusDone &&
             !state.isLoading &&
-            !state.filesLoading &&
-            !screenHasFocus &&
-            !railFocused.value
+            !state.filesLoading
         ) {
             if (state.error != null && state.torrent == null) {
                 retryFocus.requestFocusWhenReady()
@@ -153,7 +146,6 @@ fun TorrentDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .onFocusChanged { screenHasFocus = it.hasFocus }
             .padding(
                 horizontal = if (config.isTv) 40.dp else 16.dp,
                 vertical = if (config.isTv) 24.dp else 16.dp,

@@ -40,6 +40,9 @@ data class MediaLibraryUiState(
 }
 
 class MediaLibraryViewModel(private val container: AppContainer) : ViewModel() {
+    /** Last TV-focused poster, for restoring focus when returning from its detail. */
+    var lastFocusedItemId: String? = null
+
     private val _state = MutableStateFlow(MediaLibraryUiState())
     val state: StateFlow<MediaLibraryUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
