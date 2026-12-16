@@ -28,7 +28,9 @@ class UpdateCheckerTest {
         val asset = result.update.assets.single()
         assertEquals("app.apk", asset.name)
         assertEquals("https://github.com/o/test-app/releases/download/v0.2.0/app.apk", asset.url)
-        assertEquals("sha256:${"a".repeat(64)}", asset.digest)
+        // Size and checksum come from manifest.json, not the GitHub asset entry.
+        assertEquals(42L, asset.size)
+        assertEquals("sha256:${"b".repeat(64)}", asset.digest)
     }
 
     @Test
@@ -54,7 +56,13 @@ class UpdateCheckerTest {
         val releases = """
             [
               { "tag_name": "v0.1.0", "draft": false, "prerelease": false, "body": "old build", "assets": [] },
-              { "tag_name": "v0.1.1", "draft": false, "prerelease": false, "body": "new build", "assets": [] }
+              {
+                "tag_name": "v0.1.1", "draft": false, "prerelease": false, "body": "new build",
+                "assets": [
+                  { "name": "app.apk", "size": 7, "browser_download_url": "https://github.com/o/test-app/releases/download/v0.1.1/app.apk" },
+                  { "name": "manifest.json", "size": 10, "browser_download_url": "https://github.com/o/test-app/releases/download/v0.1.1/manifest.json" }
+                ]
+              }
             ]
         """.trimIndent()
         val checker = checker(releases)
@@ -64,6 +72,46 @@ class UpdateCheckerTest {
         assertIs<UpdateCheckResult.Available>(result)
         assertEquals("0.1.1", result.update.version.toString())
         assertEquals("new build", result.update.notes)
+    }
+
+    @Test
+    fun failsWhenLatestReleaseHasNoManifest() = runTest {
+        val releases = """
+            [
+              {
+                "tag_name": "v0.2.0", "draft": false, "prerelease": false, "body": "notes",
+                "assets": [
+                  { "name": "app.apk", "size": 42, "browser_download_url": "https://github.com/o/test-app/releases/download/v0.2.0/app.apk" }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val result = checker(releases).check(parseReleaseVersion("0.1.0")!!)
+
+        assertIs<UpdateCheckResult.Failed>(result)
+        assertTrue(result.message.contains("manifest.json"))
+    }
+
+    @Test
+    fun offersOnlyManifestListedAssets() = runTest {
+        val releases = """
+            [
+              {
+                "tag_name": "v0.2.0", "draft": false, "prerelease": false, "body": "notes",
+                "assets": [
+                  { "name": "app.apk", "size": 1, "browser_download_url": "https://github.com/o/test-app/releases/download/v0.2.0/app.apk" },
+                  { "name": "other.apk", "size": 1, "browser_download_url": "https://github.com/o/test-app/releases/download/v0.2.0/other.apk" },
+                  { "name": "manifest.json", "size": 10, "browser_download_url": "https://github.com/o/test-app/releases/download/v0.2.0/manifest.json" }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val result = checker(releases).check(parseReleaseVersion("0.1.0")!!)
+
+        assertIs<UpdateCheckResult.Available>(result)
+        assertEquals(listOf("app.apk"), result.update.assets.map { it.name })
     }
 
     @Test
@@ -123,12 +171,18 @@ class UpdateCheckerTest {
         status: HttpStatusCode = HttpStatusCode.OK,
     ): HttpClient = HttpClient(
         MockEngine { request ->
-            val missingRepo = request.url.encodedPath.endsWith("/repos/o/missing/releases")
-            respond(
-                content = if (missingRepo) """{"message":"Not Found"}""" else json,
-                status = if (missingRepo) HttpStatusCode.NotFound else status,
-                headers = headersOf(HttpHeaders.ContentType, "application/json"),
-            )
+            val path = request.url.encodedPath
+            val missingRepo = path.endsWith("/repos/o/missing/releases")
+            when {
+                path.contains("/v0.2.0/manifest.json") ->
+                    respond(MANIFEST_020, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                path.contains("/v0.1.1/manifest.json") ->
+                    respond(MANIFEST_011, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                missingRepo ->
+                    respond("""{"message":"Not Found"}""", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+                else ->
+                    respond(json, status, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
         },
     ) {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; isLenient = true }) }
@@ -169,11 +223,46 @@ class UpdateCheckerTest {
                     "size": 100,
                     "digest": "sha256:${"a".repeat(64)}",
                     "browser_download_url": "https://github.com/o/test-app/releases/download/v0.2.0/app.apk"
+                  },
+                  {
+                    "name": "manifest.json",
+                    "size": 10,
+                    "browser_download_url": "https://github.com/o/test-app/releases/download/v0.2.0/manifest.json"
                   }
                 ]
               },
               { "tag_name": "v0.1.0", "draft": false, "prerelease": false, "body": "old", "assets": [] }
             ]
+        """.trimIndent()
+
+        val MANIFEST_020 = """
+            {
+              "schemaVersion": 1,
+              "app": "test-app",
+              "version": "0.2.0",
+              "channel": "stable",
+              "tag": "v0.2.0",
+              "commit": "abc123",
+              "publishedAt": "2026-01-01T00:00:00Z",
+              "assets": [
+                { "name": "app.apk", "sha256": "${"b".repeat(64)}", "size": 42 }
+              ]
+            }
+        """.trimIndent()
+
+        val MANIFEST_011 = """
+            {
+              "schemaVersion": 1,
+              "app": "test-app",
+              "version": "0.1.1",
+              "channel": "stable",
+              "tag": "v0.1.1",
+              "commit": "abc123",
+              "publishedAt": "2026-01-01T00:00:00Z",
+              "assets": [
+                { "name": "app.apk", "sha256": "${"c".repeat(64)}", "size": 7 }
+              ]
+            }
         """.trimIndent()
     }
 }

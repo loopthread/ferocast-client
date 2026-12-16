@@ -1,24 +1,29 @@
 package io.github.loopthread.ferocastclient.data.updater
 
+/**
+ * Selects the desktop asset by its exact release-contract §8 filename for the
+ * running OS/architecture and release version. Anything not exactly named —
+ * including architectures we do not publish (macOS x64, Linux arm64) — refuses.
+ */
 internal fun selectDesktopAsset(
     assets: List<UpdateAsset>,
+    version: ReleaseVersion,
     osName: String,
     osArchitecture: String,
 ): UpdateAsset? {
+    val architecture = normalizeArchitecture(osArchitecture) ?: return null
     val os = osName.lowercase()
-    val extensions = when {
-        os.contains("win") -> listOf(".msi", ".exe")
-        os.contains("mac") || os.contains("darwin") -> listOf(".dmg", ".pkg")
-        else -> listOf(".deb", ".rpm", ".tar.gz")
-    }
-    val candidates = assets.filter { asset ->
-        extensions.any { asset.name.endsWith(it, ignoreCase = true) }
-    }
-    val architecture = normalizeArchitecture(osArchitecture)
-    if (architecture == null) return candidates.firstOrNull()
+    val expected = when {
+        os.contains("win") ->
+            if (architecture == "x64") "ferocast-client-$version-windows-amd64.msi" else null
+        os.contains("mac") || os.contains("darwin") ->
+            if (architecture == "arm64") "ferocast-client-$version-macos-arm64.dmg" else null
+        os.contains("linux") ->
+            if (architecture == "x64") "ferocast-client-$version-linux-x86_64.AppImage" else null
+        else -> null
+    } ?: return null
 
-    return candidates.firstOrNull { normalizeArchitecture(it.name) == architecture }
-        ?: candidates.firstOrNull { normalizeArchitecture(it.name) == null }
+    return assets.firstOrNull { it.name == expected }
 }
 
 private fun normalizeArchitecture(value: String): String? {

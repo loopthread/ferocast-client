@@ -64,6 +64,23 @@ class ReleaseApi(
         return response.body()
     }
 
+    /** Fetches and parses a release's `manifest.json` from its download URL. */
+    suspend fun fetchManifest(url: String): ReleaseManifest {
+        val response = client.get(url) {
+            header(HttpHeaders.Accept, "application/json")
+            header(HttpHeaders.UserAgent, "ferocast-client-updater")
+        }
+        if (!response.status.isSuccess()) {
+            throw ReleaseApiException(
+                when (response.status.value) {
+                    403, 429 -> "Update manifest is temporarily unavailable. Try again later."
+                    else -> "Update manifest download failed with HTTP ${response.status.value}."
+                },
+            )
+        }
+        return response.body()
+    }
+
     fun close() {
         client.close()
     }

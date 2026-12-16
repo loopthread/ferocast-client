@@ -1,6 +1,6 @@
 package io.github.loopthread.ferocastclient.data.updater
 
-private val SHA_256_HEX = Regex("^[0-9a-fA-F]{64}$")
+internal val SHA_256_HEX = Regex("^[0-9a-fA-F]{64}$")
 
 class UpdateDownloadException(message: String) : Exception(message)
 
@@ -30,7 +30,9 @@ internal fun verifyDownloadedAsset(asset: UpdateAsset, actualSize: Long, actualS
         )
     }
 
-    val expectedHash = expectedSha256(asset) ?: return
+    // Manifest-backed assets always carry a checksum; never install without one.
+    val expectedHash = expectedSha256(asset)
+        ?: throw UpdateDownloadException("The update catalog contains no SHA-256 checksum; refusing to install.")
     if (!actualSha256.equals(expectedHash, ignoreCase = true)) {
         throw UpdateDownloadException("Update checksum mismatch. The download was discarded.")
     }
