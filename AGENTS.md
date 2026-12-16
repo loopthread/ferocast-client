@@ -35,7 +35,7 @@ No ktlint, detekt, or formatter is configured; follow Kotlin official style (`ko
 
 ## Icons and store art
 
-- The icon kit in `loopthread/ferocast` (`icons/`) is the source of truth; the launcher PNGs, TV banner, iOS icon, and desktop icons here are rasterized from it. Regenerate rather than edit them, and keep new variants out of this repo.
+- The icon kit in `loopthread/ferocast` (`icons/`) is the source of truth; the launcher PNGs, TV banner, iOS icon, and desktop icons here are rasterized from it. Regenerate rather than edit them, and keep new variants out of this repo. The one exception is `icons/icon.svg` at this repo's root: a byte-for-byte mirror of the kit's `icon.svg` at the policy-required path for consumers that look there (the Loopthread website). When the kit's master changes, re-copy it rather than editing the mirror.
 - `icon-full.svg` is the full-bleed native master, `icon.svg` the rounded desktop icon, `banner.svg` the 16:9 TV banner.
 - Android launchers live at `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png` (plus `ic_launcher_round.png`) in both `androidApp` and `tvApp`, 48 px (mdpi) up to 192 px (xxxhdpi). TV banners are `banner.png` in the same `tvApp` directories: mdpi 160 × 90, hdpi 240 × 135, xhdpi 320 × 180, xxhdpi 480 × 270, xxxhdpi 640 × 360; `tvApp`'s manifest points at `@mipmap/banner`.
 - The adaptive icons are vectors, not rasters: `mipmap-anydpi-v26/ic_launcher{,_round}.xml` compose `drawable/ic_launcher_background.xml` + `drawable-v24/ic_launcher_foreground.xml`. Edit the XML for adaptive layers instead of regenerating PNGs.
