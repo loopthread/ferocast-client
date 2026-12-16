@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,13 +34,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -178,7 +187,7 @@ fun SharedScreenHeader(
 ) {
     val isTv = LocalPlatformUiConfig.current.isTv
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = if (isTv) 8.dp else 4.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp),
     ) {
@@ -200,7 +209,7 @@ fun SharedScreenHeader(
         }
         Text(
             text = title,
-            style = if (isTv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -250,6 +259,7 @@ private val PosterCaptionHeight = 76.dp
 fun MediaPosterCard(
     item: MediaSearchResult,
     onClick: () -> Unit,
+    onFocus: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     width: Dp = if (LocalPlatformUiConfig.current.isTv) 144.dp else 150.dp,
     fillWidth: Boolean = false,
@@ -262,7 +272,14 @@ fun MediaPosterCard(
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(width))
             .height(PosterCardHeight)
             .semantics(mergeDescendants = true) { role = Role.Button }
-            .then(if (config.isTv) Modifier.focusHighlight(shape = shape) else Modifier)
+            .then(
+                if (config.isTv) {
+                    Modifier
+                        .focusHighlight(shape = shape, onFocused = onFocus)
+                } else {
+                    Modifier
+                },
+            )
             .clickable(
                 interactionSource = interactionSource,
                 // On TV the focus ring is the indicator; a ripple focus layer would
@@ -385,12 +402,26 @@ fun MediaRow(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     focusItemId: Long? = null,
+    onRowFocus: (() -> Unit)? = null,
+    onPosterFocus: ((MediaSearchResult) -> Unit)? = null,
 ) {
     val config = LocalPlatformUiConfig.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+
+    // A restore target deep in the row is not composed yet; scroll it in first so the
+    // caller's focus request can land.
+    LaunchedEffect(focusItemId, items) {
+        if (config.isTv && focusRequester != null && focusItemId != null) {
+            val index = items.indexOfFirst { it.id == focusItemId }
+            if (index > 0) listState.scrollToItem(index)
+        }
+    }
+    val rowBringIntoViewRequester = remember { BringIntoViewRequester() }
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .then(if (config.isTv) Modifier.bringIntoViewRequester(rowBringIntoViewRequester) else Modifier)
+            .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -423,16 +454,55 @@ fun MediaRow(
                 }
             }
         }
+        val fadeColor = MaterialTheme.colorScheme.background
         LazyRow(
             state = listState,
-            modifier = Modifier.fillMaxWidth(),
+            // Fade the peek slice at the row's right edge so a clipped card melts into the
+            // background instead of ending mid-artwork. Focused cards scroll clear of it.
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (config.isTv) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            val fadeWidth = 40.dp.toPx()
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, fadeColor),
+                                    startX = size.width - fadeWidth,
+                                    endX = size.width,
+                                ),
+                                topLeft = Offset(size.width - fadeWidth, 0f),
+                                size = Size(fadeWidth, size.height),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(if (config.isTv) 16.dp else 12.dp),
         ) {
-            items(items, key = { "${title}-${it.id}-${it.mediaType}" }) { item ->
+            itemsIndexed(items, key = { _, item -> "${title}-${item.id}-${item.mediaType}" }) { index, item ->
                 MediaPosterCard(
                     item = item,
                     onClick = { onOpenDetail(item) },
+                    onFocus = if (config.isTv) {
+                        {
+                            onPosterFocus?.invoke(item)
+                            // A caller that owns the vertical list (TV Home) snaps it to
+                            // this row instead of the minimal bring-into-view below, which
+                            // would leave a sliver of the previous row at the top edge.
+                            if (onRowFocus != null) {
+                                onRowFocus.invoke()
+                            } else {
+                                scope.launch { rowBringIntoViewRequester.bringIntoView() }
+                            }
+                            scope.launch { listState.animateScrollToItem(index) }
+                        }
+                    } else {
+                        null
+                    },
                     modifier = if (focusRequester != null && item.id == focusItemId) {
                         Modifier.focusRequester(focusRequester)
                     } else {

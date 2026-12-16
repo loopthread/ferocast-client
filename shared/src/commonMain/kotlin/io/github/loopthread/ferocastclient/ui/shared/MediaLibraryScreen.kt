@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +65,7 @@ import io.github.loopthread.ferocastclient.data.model.MediaSearchResult
 import io.github.loopthread.ferocastclient.ui.LocalRailFocused
 import io.github.loopthread.ferocastclient.viewmodel.MediaLibrarySort
 import io.github.loopthread.ferocastclient.viewmodel.MediaLibraryViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun MediaLibraryScreen(
@@ -74,6 +78,8 @@ fun MediaLibraryScreen(
     val state by viewModel.state.collectAsState()
     val railFocused = LocalRailFocused.current
     val focusManager = LocalFocusManager.current
+    val posterGridState = rememberLazyGridState()
+    val focusScope = rememberCoroutineScope()
     val searchEditing = remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     val firstPosterFocus = remember { FocusRequester() }
@@ -82,16 +88,26 @@ fun MediaLibraryScreen(
     var screenHasFocus by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     val firstItemId = state.items.firstOrNull()?.id
+    // Held by the viewmodel so it survives disposal; returning from a detail restores
+    // focus to the poster that opened it.
+    val restoreIndex = viewModel.lastFocusedItemId?.let { id -> state.items.indexOfFirst { it.id == id } } ?: -1
+    val restoreItemId = restoreIndex.takeIf { it >= 0 }?.let { state.items[it].id } ?: firstItemId
 
-    LaunchedEffect(firstItemId, railFocused.value) {
+    // railFocused is read below but deliberately not a key: when the rail inherits
+    // fallback focus after a detail pops, keying on it would relaunch this effect
+    // and cancel the in-flight focus request.
+    LaunchedEffect(firstItemId) {
         if (
             config.isTv &&
             !initialFocusDone &&
             firstItemId != null &&
             !screenHasFocus &&
-            !railFocused.value
+            // The rail can inherit fallback focus when a detail pops; a restore target
+            // still wins so Back returns focus to the poster that opened the detail.
+            (!railFocused.value || restoreIndex >= 0)
         ) {
             initialFocusDone = true
+            if (restoreIndex > 0) posterGridState.scrollToItem(restoreIndex)
             firstPosterFocus.requestFocusWhenReady()
         }
     }
@@ -113,15 +129,16 @@ fun MediaLibraryScreen(
         }
     }
 
+    // Keep TV's search/sort chrome compact so the fixed-height poster row fits a 540dp viewport.
     Column(
         modifier = Modifier
             .fillMaxSize()
             .onFocusChanged { screenHasFocus = it.hasFocus }
             .padding(
                 horizontal = if (config.isTv) 40.dp else 16.dp,
-                vertical = if (config.isTv) 24.dp else 16.dp,
+                vertical = if (config.isTv) 12.dp else 16.dp,
             ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (config.isTv) 8.dp else 12.dp),
     ) {
         if (showHeader) {
             SharedScreenHeader(
@@ -150,7 +167,15 @@ fun MediaLibraryScreen(
             OutlinedTextField(
                 value = state.search,
                 onValueChange = viewModel::onSearchChange,
-                label = { Text("Search library") },
+                label = {
+                    Text(
+                        if (config.isTv && !searchEditing.value) {
+                            "Search library · Select to edit"
+                        } else {
+                            "Search library"
+                        },
+                    )
+                },
                 placeholder = { Text("Title, tag or keyword") },
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                 trailingIcon = if (state.search.isNotBlank()) {
@@ -173,7 +198,6 @@ fun MediaLibraryScreen(
                 },
                 singleLine = true,
                 readOnly = config.isTv && !searchEditing.value,
-                supportingText = tvEditSupportingText(searchEditing.value),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { viewModel.searchNow() }),
                 modifier = fieldModifier
@@ -315,18 +339,25 @@ fun MediaLibraryScreen(
 
             config.isTv -> {
                 LazyVerticalGrid(
+                    state = posterGridState,
                     columns = GridCells.Adaptive(minSize = 140.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                ) {
-                    items(state.items, key = { it.id }) { item ->
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
+                    itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
                         MediaPosterCard(
                             item = item.toSearchResult(),
                             onClick = { onOpenDetail(item) },
+                            onFocus = {
+                                viewModel.lastFocusedItemId = item.id
+                                focusScope.launch {
+                                    posterGridState.scrollFocusedItemIntoView(index)
+                                }
+                            },
                             fillWidth = true,
-                            modifier = if (item.id == firstItemId) {
+                            modifier = if (item.id == restoreItemId) {
                                 Modifier.focusRequester(firstPosterFocus)
                             } else {
                                 Modifier

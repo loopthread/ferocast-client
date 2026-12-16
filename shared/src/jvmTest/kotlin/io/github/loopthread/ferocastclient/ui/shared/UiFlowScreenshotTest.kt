@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import io.github.loopthread.ferocastclient.data.api.AppContainer
 import io.github.loopthread.ferocastclient.data.model.CastMember
@@ -202,6 +205,25 @@ class UiFlowScreenshotTest {
             settle(400)
             capture("phone-05b-detail-overview")
 
+            onNodeWithText("Linked torrents").performScrollTo()
+            onNodeWithText("Show files").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithText("Hide files").assertExists()
+            settle(300)
+            capture("phone-05c-detail-files-expanded")
+            val expandedFile = "The Quiet Detective 2024 1080p WEB-DL.mkv"
+            waitForText(expandedFile)
+            val expandedFileBounds = onNodeWithText(expandedFile).getUnclippedBoundsInRoot()
+            assertTrue(
+                expandedFileBounds.top >= 0.dp && expandedFileBounds.bottom <= 844.dp,
+                "Expanding linked-torrent files should bring the first file into view: $expandedFileBounds",
+            )
+            val expandedFilePlayBounds = onAllNodesWithText("Play")[1].getUnclippedBoundsInRoot()
+            assertTrue(
+                expandedFilePlayBounds.top >= 0.dp && expandedFilePlayBounds.bottom <= 832.dp,
+                "The first expanded file's Play action should also be in view: $expandedFilePlayBounds",
+            )
+
             onNodeWithContentDescription("Back").performClick()
             waitForText("Trending")
 
@@ -214,6 +236,15 @@ class UiFlowScreenshotTest {
             waitForText("seeds")
             settle(300)
             capture("phone-03-torrents")
+
+            onAllNodesWithText("Details")[0].performClick()
+            waitForText("Files")
+            val torrentTitle = "The Quiet Detective 2024 1080p WEB-DL DDP5.1 H.264-GROUP"
+            onAllNodesWithText(torrentTitle).assertCountEquals(2)
+            settle(500)
+            capture("phone-08-torrent-detail")
+            onNodeWithContentDescription("Back").performClick()
+            waitForText("seeds")
 
             onNodeWithText("Settings").performClick()
             waitForText("Settings")
@@ -257,6 +288,17 @@ class UiFlowScreenshotTest {
 
             onNodeWithContentDescription("Back").performClick()
             waitForText("Trending")
+
+            onNodeWithText("Media").performClick()
+            waitForText("Media Library")
+            waitForText("A Perfectly Ordinary Title")
+            val firstPosterBounds = onNodeWithText("A Perfectly Ordinary Title").getUnclippedBoundsInRoot()
+            assertTrue(
+                firstPosterBounds.bottom <= 540.dp,
+                "The first TV poster card should fit in the initial viewport: $firstPosterBounds",
+            )
+            settle(400)
+            capture("tv-05-media-library")
 
             onNodeWithText("Search").performClick()
             waitForText("TMDB Search")

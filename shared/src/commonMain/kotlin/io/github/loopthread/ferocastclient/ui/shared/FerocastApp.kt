@@ -341,7 +341,7 @@ fun FerocastApp(
                                                 navigator.navigate(AppDestination.Player(hash, fileIndex))
                                             },
                                             config = config,
-                                            showHeader = useRail,
+                                            showHeader = true,
                                         )
                                     }
 
@@ -421,55 +421,59 @@ fun FerocastApp(
                             } else {
                                 Scaffold(
                                     topBar = {
-                                        TopAppBar(
-                                            title = { Text(current.title) },
-                                            navigationIcon = {
-                                                if (!isTopLevel) {
-                                                    IconButton(onClick = { handleBack() }) {
-                                                        Icon(
-                                                            AppIcons.Back,
-                                                            contentDescription = "Back",
-                                                        )
+                                        // Torrent detail resolves the real title asynchronously and
+                                        // renders its own header instead of this generic route title.
+                                        if (current !is AppDestination.TorrentDetail) {
+                                            TopAppBar(
+                                                title = { Text(current.title) },
+                                                navigationIcon = {
+                                                    if (!isTopLevel) {
+                                                        IconButton(onClick = { handleBack() }) {
+                                                            Icon(
+                                                                AppIcons.Back,
+                                                                contentDescription = "Back",
+                                                            )
+                                                        }
                                                     }
-                                                }
-                                            },
-                                            actions = {
-                                                when (current) {
-                                                    AppDestination.Dashboard -> {
-                                                        HeaderIconAction(
-                                                            AppIcons.Search,
-                                                            "Search media",
-                                                            onClick = { openTmdbSearch() },
-                                                        )
-                                                        HeaderIconAction(
-                                                            AppIcons.Refresh,
-                                                            "Refresh",
-                                                            onClick = dashboardViewModel::load,
-                                                        )
+                                                },
+                                                actions = {
+                                                    when (current) {
+                                                        AppDestination.Dashboard -> {
+                                                            HeaderIconAction(
+                                                                AppIcons.Search,
+                                                                "Search media",
+                                                                onClick = { openTmdbSearch() },
+                                                            )
+                                                            HeaderIconAction(
+                                                                AppIcons.Refresh,
+                                                                "Refresh",
+                                                                onClick = dashboardViewModel::load,
+                                                            )
+                                                        }
+                                                        AppDestination.MediaLibrary -> {
+                                                            HeaderIconAction(
+                                                                AppIcons.Search,
+                                                                "Search media",
+                                                                onClick = { openTmdbSearch() },
+                                                            )
+                                                            HeaderIconAction(
+                                                                AppIcons.Refresh,
+                                                                "Refresh",
+                                                                onClick = mediaLibraryViewModel::refresh,
+                                                            )
+                                                        }
+                                                        AppDestination.Torrents -> {
+                                                            HeaderIconAction(
+                                                                AppIcons.Refresh,
+                                                                "Refresh",
+                                                                onClick = torrentsViewModel::load,
+                                                            )
+                                                        }
+                                                        else -> Unit
                                                     }
-                                                    AppDestination.MediaLibrary -> {
-                                                        HeaderIconAction(
-                                                            AppIcons.Search,
-                                                            "Search media",
-                                                            onClick = { openTmdbSearch() },
-                                                        )
-                                                        HeaderIconAction(
-                                                            AppIcons.Refresh,
-                                                            "Refresh",
-                                                            onClick = mediaLibraryViewModel::refresh,
-                                                        )
-                                                    }
-                                                    AppDestination.Torrents -> {
-                                                        HeaderIconAction(
-                                                            AppIcons.Refresh,
-                                                            "Refresh",
-                                                            onClick = torrentsViewModel::load,
-                                                        )
-                                                    }
-                                                    else -> Unit
-                                                }
-                                            },
-                                        )
+                                                },
+                                            )
+                                        }
                                     },
                                     bottomBar = {
                                         if (isTopLevel) {
