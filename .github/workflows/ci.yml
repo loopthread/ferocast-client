@@ -29,6 +29,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
 
@@ -53,6 +54,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
 
@@ -69,3 +71,16 @@ jobs:
 
       - name: Check the client against the pinned server contract
         run: bash ./gradlew :shared:jvmTest --tests '*Contract*' --stacktrace
+
+  # Aggregate required check (workflows.md §12): skipped test/contract jobs on
+  # docs-only changes report under their own names only, so `ci` is the stable
+  # required context. It passes when needed jobs succeed or are skipped.
+  ci:
+    needs: [test, contract]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if a needed job failed or was cancelled
+        if: ${{ needs.test.result == 'failure' || needs.test.result == 'cancelled' || needs.contract.result == 'failure' || needs.contract.result == 'cancelled' }}
+        run: exit 1

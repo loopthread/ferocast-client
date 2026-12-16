@@ -35,6 +35,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.meta.outputs.version }}
       version_code: ${{ steps.meta.outputs.version_code }}
@@ -84,6 +85,7 @@ jobs:
   test:
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
 
@@ -107,6 +109,7 @@ jobs:
   android:
     needs: [prepare, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
 
@@ -192,6 +195,7 @@ jobs:
             task: packageDmg
             asset: macos-arm64.dmg
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
 
@@ -253,6 +257,7 @@ jobs:
   ios:
     needs: [prepare, test]
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
 

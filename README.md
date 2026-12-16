@@ -59,3 +59,7 @@ The releases page also carries a moving `unstable` prerelease built from `main`,
 ## Building from source
 
 Build, test, release, and project-layout details for contributors are in [AGENTS.md](AGENTS.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
