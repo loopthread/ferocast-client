@@ -102,6 +102,25 @@ jobs:
         shell: msys2 {0}
         run: bash scripts/build-native-libmpv.sh
 
+      - name: Verify macOS bundle dependency closure
+        if: runner.os == 'macOS'
+        run: |
+          missing=()
+          for lib in _work/native/macos-aarch64/*.dylib; do
+            while read -r dep; do
+              case "$dep" in
+                /usr/lib/* | /System/* | @loader_path/*) continue ;;
+              esac
+              base="$(basename "$dep")"
+              [[ -f "_work/native/macos-aarch64/$base" ]] || missing+=("$dep")
+            done < <(otool -L "$lib" | tail -n +2 | awk '{print $1}')
+          done
+          if (( ${#missing[@]} )); then
+            printf '::error::unbundled macOS dependencies: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          echo "macOS bundle dependency closure is complete"
+
       - name: Smoke-test the bundled player
         run: bash ./gradlew :desktopApp:test -Pferocast.nativeLibmpvDir="_work/native/${{ matrix.native }}" --stacktrace
 

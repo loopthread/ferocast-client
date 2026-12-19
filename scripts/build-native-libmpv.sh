@@ -205,6 +205,35 @@ cp "$MPV_SRC/Copyright" "$OUT/mpv-Copyright.txt"
     echo "Rebuild with scripts/build-native-libmpv.sh in the ferocast-client repository."
 } > "$OUT/LGPL-NOTICE.txt"
 
+if [ "$OS" = "macos" ]; then
+    # Copy non-system dylib dependencies transitively. The runtime preloads each
+    # bundled image by absolute path, so dyld matches them by their original
+    # install names even when Homebrew is not installed on the user's machine.
+    for _ in $(seq 1 20); do
+        before="$(find "$OUT" -name '*.dylib' | wc -l)"
+        for lib in "$OUT"/*.dylib; do
+            [ -f "$lib" ] || continue
+            otool -L "$lib" | tail -n +2 | awk '{print $1}' | while read -r dep; do
+                case "$dep" in
+                    /usr/lib/* | /System/* | @loader_path/*) continue ;;
+                esac
+                resolved="$dep"
+                if [[ "$dep" == @rpath/* ]]; then
+                    for rp in $(otool -l "$lib" | awk '/LC_RPATH/{found=1; next} found && /path /{print $2; found=0}'); do
+                        candidate="$rp/${dep#@rpath/}"
+                        if [ -f "$candidate" ]; then resolved="$candidate"; break; fi
+                    done
+                fi
+                [ -f "$resolved" ] || continue
+                base="$(basename "$resolved")"
+                [ -f "$OUT/$base" ] || cp -L "$resolved" "$OUT/$base"
+            done
+        done
+        after="$(find "$OUT" -name '*.dylib' | wc -l)"
+        [ "$before" = "$after" ] && break
+    done
+fi
+
 if [ "$OS" = "windows" ]; then
     # MSYS2/MinGW links against DLLs under the toolchain prefix. Copy ldd
     # dependencies transitively (a copied DLL brings its own dependencies) and
