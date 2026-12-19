@@ -3,7 +3,7 @@ TEAM_ID=
 PRODUCT_NAME=Ferocast Client
 PRODUCT_BUNDLE_IDENTIFIER=io.github.loopthread.ferocastclient.FerocastClient
 
-CURRENT_PROJECT_VERSION=3
+CURRENT_PROJECT_VERSION=4
 // x-release-please-start-version
 MARKETING_VERSION=0.2.0
 // x-release-please-end
