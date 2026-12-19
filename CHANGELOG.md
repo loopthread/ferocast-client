@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/loopthread/ferocast-client/compare/v0.2.1...v0.2.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **updater:** parse manifest.json regardless of content type ([#38](https://github.com/loopthread/ferocast-client/issues/38)) ([fe4d816](https://github.com/loopthread/ferocast-client/commit/fe4d8169131d2b7f71675c050a21c657d56e8dce))
+
 ## [0.2.1](https://github.com/loopthread/ferocast-client/compare/v0.2.0...v0.2.1) (2026-12-19)
 
 
