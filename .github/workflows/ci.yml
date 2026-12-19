@@ -72,15 +72,51 @@ jobs:
       - name: Check the client against the pinned server contract
         run: bash ./gradlew :shared:jvmTest --tests '*Contract*' --stacktrace
 
+
+  native:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache native libmpv build
+        uses: actions/cache@v4
+        with:
+          path: |
+            _work/native/src
+            _work/native/build/linux-x86_64
+          key: native-libmpv-linux-x86_64-${{ hashFiles('scripts/build-native-libmpv.sh') }}
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config nasm meson ninja-build \
+            libass-dev libplacebo-dev libvulkan-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            libcurl4-openssl-dev zlib1g-dev
+
+      - name: Build the LGPL libmpv bundle
+        run: bash scripts/build-native-libmpv.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-libmpv-linux-x86_64
+          path: _work/native/linux-x86_64
+          if-no-files-found: error
+          retention-days: 7
+
   # Aggregate required check (workflows.md §12): skipped test/contract jobs on
   # docs-only changes report under their own names only, so `ci` is the stable
   # required context. It passes when needed jobs succeed or are skipped.
   ci:
-    needs: [test, contract]
+    needs: [test, contract, native]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail if a needed job failed or was cancelled
-        if: ${{ needs.test.result == 'failure' || needs.test.result == 'cancelled' || needs.contract.result == 'failure' || needs.contract.result == 'cancelled' }}
+        if: ${{ needs.test.result == 'failure' || needs.test.result == 'cancelled' || needs.contract.result == 'failure' || needs.contract.result == 'cancelled' || needs.native.result == 'failure' || needs.native.result == 'cancelled' }}
         run: exit 1
