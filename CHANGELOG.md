@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/loopthread/ferocast-client/compare/v0.1.0...v0.2.0) (2026-12-19)
+
+
+### Features
+
+* **desktop:** add in-app playback with libmpv ([#30](https://github.com/loopthread/ferocast-client/issues/30)) ([448ec64](https://github.com/loopthread/ferocast-client/commit/448ec64c8347afb426e43b388b34c00a925b37b9))
+* **desktop:** bundle an LGPL libmpv for in-app playback ([#32](https://github.com/loopthread/ferocast-client/issues/32)) ([dba7957](https://github.com/loopthread/ferocast-client/commit/dba7957a6bc7a1b0fe4c843a69a3c013172d3578))
+
 ## 0.1.0 (2026-12-16)
 
 
