@@ -206,6 +206,11 @@ cp "$MPV_SRC/Copyright" "$OUT/mpv-Copyright.txt"
 } > "$OUT/LGPL-NOTICE.txt"
 
 if [ "$OS" = "macos" ]; then
+    # Index Homebrew dylibs once so @rpath-only dependencies can still be found.
+    BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
+    BREW_DYLIB_INDEX="$BUILD/brew-dylibs.txt"
+    find "$BREW_PREFIX" -name '*.dylib' -type f > "$BREW_DYLIB_INDEX" 2>/dev/null || true
+
     # Copy non-system dylib dependencies transitively. The runtime preloads each
     # bundled image by absolute path, so dyld matches them by their original
     # install names even when Homebrew is not installed on the user's machine.
@@ -224,7 +229,10 @@ if [ "$OS" = "macos" ]; then
                         if [ -f "$candidate" ]; then resolved="$candidate"; break; fi
                     done
                 fi
-                [ -f "$resolved" ] || continue
+                if [ ! -f "$resolved" ]; then
+                    resolved="$(grep -m1 "/$(basename "$dep")\$" "$BREW_DYLIB_INDEX" || true)"
+                fi
+                [ -n "$resolved" ] && [ -f "$resolved" ] || continue
                 base="$(basename "$resolved")"
                 [ -f "$OUT/$base" ] || cp -L "$resolved" "$OUT/$base"
             done
