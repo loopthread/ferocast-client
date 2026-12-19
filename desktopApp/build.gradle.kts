@@ -25,6 +25,8 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutinesSwing)
     implementation(libs.compose.material3)
+    implementation(libs.jna)
+    implementation(libs.kotlinx.serializationJson)
 
     implementation(libs.compose.uiToolingPreview)
 }
