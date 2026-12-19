@@ -206,15 +206,26 @@ cp "$MPV_SRC/Copyright" "$OUT/mpv-Copyright.txt"
 } > "$OUT/LGPL-NOTICE.txt"
 
 if [ "$OS" = "windows" ]; then
-    # MSYS2/MinGW links against DLLs under the toolchain prefix; copy everything
-    # ldd reports that is not a core Windows DLL so the bundle is self-contained.
-    ldd "$MPV_LIB" | while read -r line; do
-        dll="$(awk '{print $3}' <<<"$line")"
-        [ -n "$dll" ] || continue
-        case "$dll" in
-            /c/Windows/* | /c/windows/* | *WINDOWS/system32/*) continue ;;
-        esac
-        [ -f "$dll" ] && cp -L "$dll" "$OUT/" || true
+    # MSYS2/MinGW links against DLLs under the toolchain prefix. Copy ldd
+    # dependencies transitively (a copied DLL brings its own dependencies) and
+    # skip core Windows DLLs, so the bundle is self-contained.
+    for _ in $(seq 1 10); do
+        before="$(find "$OUT" -name '*.dll' | wc -l)"
+        for dll in "$OUT"/*.dll; do
+            [ -f "$dll" ] || continue
+            ldd "$dll" 2>/dev/null | while read -r line; do
+                dep="$(awk '{print $3}' <<<"$line")"
+                [ -n "$dep" ] || continue
+                case "$dep" in
+                    /c/Windows/* | /c/windows/* | *WINDOWS/system32/*) continue ;;
+                esac
+                if [ -f "$dep" ] && [ ! -e "$OUT/$(basename "$dep")" ]; then
+                    cp -L "$dep" "$OUT/"
+                fi
+            done
+        done
+        after="$(find "$OUT" -name '*.dll' | wc -l)"
+        [ "$before" = "$after" ] && break
     done
 fi
 
