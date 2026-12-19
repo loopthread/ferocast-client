@@ -129,6 +129,16 @@ object AppIcons {
         "M4,18l8.5,-6L4,6v12zM13,18l8.5,-6L13,6v12z",
     )
 
+    val Fullscreen: ImageVector = vector(
+        "Fullscreen",
+        "M7,14H5v5h5v-2H7v-3zM5,10h2V7h3V5H5v5zm12,7h-3v2h5v-5h-2v3zM14,5v2h3v3h2V5h-5z",
+    )
+
+    val FullscreenExit: ImageVector = vector(
+        "FullscreenExit",
+        "M5,16h3v3h2v-5H5v2zm3,-8H5v2h5V5H8v3zm6,11h2v-3h3v-2h-5v5zm2,-11V5h-2v5h5V8h-3z",
+    )
+
     val Subtitles: ImageVector = vector(
         "Subtitles",
         "M20,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM5,12h2v2H5v-2zM9,12h2v2H9v-2zM13,12h2v2h-2v-2zM17,12h2v2h-2v-2z",

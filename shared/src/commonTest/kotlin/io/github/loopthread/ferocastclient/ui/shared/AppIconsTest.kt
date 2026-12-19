@@ -25,6 +25,8 @@ class AppIconsTest {
             AppIcons.Pause,
             AppIcons.FastRewind,
             AppIcons.FastForward,
+            AppIcons.Fullscreen,
+            AppIcons.FullscreenExit,
             AppIcons.Subtitles,
             AppIcons.Audio,
             AppIcons.Close,
