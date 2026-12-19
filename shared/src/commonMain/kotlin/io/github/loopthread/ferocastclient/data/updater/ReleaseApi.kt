@@ -8,10 +8,12 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.readAvailable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 private const val DOWNLOAD_BUFFER_SIZE = 8192
@@ -78,7 +80,14 @@ class ReleaseApi(
                 },
             )
         }
-        return response.body()
+        // GitHub serves release assets as application/octet-stream despite the
+        // .json name, so ContentNegotiation cannot decode this response for us.
+        val text = response.bodyAsText()
+        return try {
+            json.decodeFromString<ReleaseManifest>(text)
+        } catch (e: SerializationException) {
+            throw ReleaseApiException("Update manifest is invalid: ${e.message}")
+        }
     }
 
     fun close() {

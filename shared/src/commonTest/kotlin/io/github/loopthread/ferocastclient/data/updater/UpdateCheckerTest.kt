@@ -175,9 +175,9 @@ class UpdateCheckerTest {
             val missingRepo = path.endsWith("/repos/o/missing/releases")
             when {
                 path.contains("/v0.2.0/manifest.json") ->
-                    respond(MANIFEST_020, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    respond(MANIFEST_020, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/octet-stream"))
                 path.contains("/v0.1.1/manifest.json") ->
-                    respond(MANIFEST_011, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    respond(MANIFEST_011, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/octet-stream"))
                 missingRepo ->
                     respond("""{"message":"Not Found"}""", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
                 else ->
