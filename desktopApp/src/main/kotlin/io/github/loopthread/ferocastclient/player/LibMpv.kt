@@ -59,15 +59,21 @@ internal object MpvLibraryLoader {
         return try {
             Native.load(libraryName, LibMpv::class.java)
         } catch (e: LinkageError) {
-            throw MpvUnavailableException(
-                "Could not load libmpv. Install an LGPL libmpv build or set $EXPLICIT_PATH_ENV to its library path.",
-                e,
-            )
+            throw MpvUnavailableException(unavailableMessage(e), e)
         } catch (e: RuntimeException) {
-            throw MpvUnavailableException(
-                "Could not load libmpv. Install an LGPL libmpv build or set $EXPLICIT_PATH_ENV to its library path.",
-                e,
-            )
+            throw MpvUnavailableException(unavailableMessage(e), e)
         }
+    }
+
+    private fun unavailableMessage(cause: Throwable): String {
+        val detail = cause.message
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() && !it.startsWith("Native library") && !it.startsWith("at ") }
+            ?.take(2)
+            ?.joinToString(" ")
+            ?.takeIf { it.isNotBlank() }
+        val suffix = detail?.let { ": $it" }.orEmpty()
+        return "Could not load libmpv$suffix. Install an LGPL libmpv build or set $EXPLICIT_PATH_ENV to its library path."
     }
 }

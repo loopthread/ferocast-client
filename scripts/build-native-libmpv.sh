@@ -197,6 +197,7 @@ cp "$MPV_SRC/Copyright" "$OUT/mpv-Copyright.txt"
     echo "This bundle contains dynamically linked LGPL builds:"
     echo "  libmpv $MPV_VERSION (LGPL-2.1 or later, built with -Dgpl=false)"
     echo "  FFmpeg $FFMPEG_VERSION (LGPL-2.1 or later, built without --enable-gpl/--enable-nonfree)"
+    echo "  plus the libass and libplacebo runtime libraries needed by libmpv"
     echo
     echo "Corresponding source:"
     echo "  https://github.com/mpv-player/mpv/tree/$MPV_VERSION"
@@ -204,6 +205,14 @@ cp "$MPV_SRC/Copyright" "$OUT/mpv-Copyright.txt"
     echo
     echo "Rebuild with scripts/build-native-libmpv.sh in the ferocast-client repository."
 } > "$OUT/LGPL-NOTICE.txt"
+
+if [ "$OS" = "linux" ]; then
+    # Keep libass and libplacebo with the bundle: their sonames change between
+    # distributions, and libmpv refuses to load against a different major version.
+    ldd "$MPV_LIB" | awk '{print $3}' | grep -E '/(libass|libplacebo)\.so\.' | sort -u | while read -r dep; do
+        [ -f "$dep" ] && cp -L "$dep" "$OUT/"
+    done
+fi
 
 if [ "$OS" = "macos" ]; then
     # Index Homebrew dylibs once so @rpath-only dependencies can still be found.
