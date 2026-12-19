@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.security.MessageDigest
 
@@ -32,6 +33,15 @@ dependencies {
     implementation(libs.compose.uiToolingPreview)
 
     testImplementation(libs.junit)
+}
+
+tasks.test {
+    testLogging {
+        events("failed")
+        exceptionFormat = TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
 }
 
 // JDK used by jlink/jpackage. CI passes the arm64 JDK for one macOS app image
