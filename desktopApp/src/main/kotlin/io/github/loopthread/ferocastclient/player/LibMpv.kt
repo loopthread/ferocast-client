@@ -54,7 +54,8 @@ internal object MpvLibraryLoader {
         localeReady
         val explicit = System.getProperty(EXPLICIT_PATH_PROPERTY)?.takeIf { it.isNotBlank() }
             ?: System.getenv(EXPLICIT_PATH_ENV)?.takeIf { it.isNotBlank() }
-        val libraryName = explicit ?: "mpv"
+        val bundled = explicit ?: NativeBundle.extractLibMpv()?.absolutePath
+        val libraryName = bundled ?: "mpv"
         return try {
             Native.load(libraryName, LibMpv::class.java)
         } catch (e: LinkageError) {

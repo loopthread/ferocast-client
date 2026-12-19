@@ -10,7 +10,7 @@ Cross-platform clients for a Ferocast media server. Browse your library, search 
 | --- | --- | --- |
 | Ferocast Client | Android phone/tablet | In-app, Media3/ExoPlayer |
 | Ferocast TV | Android TV | In-app, Media3, remote-friendly |
-| Ferocast Client | Windows, macOS, Linux | External playback only |
+| Ferocast Client | Windows, macOS, Linux | In-app, libmpv |
 | Ferocast Client | iOS | In-app, AVPlayer (supported formats) |
 
 Android and Android TV require Android 7.0 (API 24) or later. iOS requires iOS 18.2 or later.
@@ -36,7 +36,7 @@ The releases page also carries a moving `unstable` prerelease built from `main`,
 - Dashboard, media library, and TMDB search.
 - Torrent list with transfer stats; detail view with files, metadata editing, and deletion.
 - Link torrents from a media title, search configured Torznab indexers, and unlink or remove titles.
-- In-app playback with subtitles on Android, Android TV, and iOS; TV adds D-pad controls and audio/subtitle track selection.
+- In-app playback with subtitles on Android, Android TV, iOS, and desktop; TV adds D-pad controls and audio/subtitle track selection.
 - Resume playback from your last saved position; progress is synced back to the server.
 - Theme selection on phone, desktop, and iOS. TV always uses Ferocast Dark.
 - Admin settings for sign-ups, proxy, HTTPS, cache, TMDB, Torznab indexers, and users.
@@ -52,7 +52,7 @@ The releases page also carries a moving `unstable` prerelease built from `main`,
 ## Platform notes
 
 - **Android TV:** navigate with the D-pad. Text fields enter edit mode when you press the center button. The theme is fixed to Ferocast Dark.
-- **Desktop:** in-app playback is not available. **Open externally** creates a short-lived stream link; open it or copy it into an external player.
+- **Desktop:** in-app playback uses libmpv, with keyboard shortcuts (Space to play/pause, arrow keys to seek and change volume, M to mute) and fullscreen. **Open externally** remains available and creates a short-lived stream link; open it or copy it into an external player.
 - **iOS:** in-app playback covers MP4/M4V/MOV files, HLS playlists (`.m3u8`/`.m3u`), and TS/M2TS files; other files show **Open externally** instead of in-app play. In-app updates are not available; the update card opens the releases page.
 - **Updates:** the client checks the public GitHub Releases for `loopthread/ferocast-client`. Use the card in **Settings**, or wait for the launch check.
 

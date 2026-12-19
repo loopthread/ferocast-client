@@ -31,3 +31,6 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+# Native media libraries built by scripts/build-native-libmpv.sh
+_work/

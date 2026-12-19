@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.security.MessageDigest
 
 val releaseVersion: String = providers.gradleProperty("ferocast.version").get()
 val releaseVersionCode: String = providers.gradleProperty("ferocast.versionCode").get()
@@ -35,6 +36,78 @@ dependencies {
 // and an x64 JDK for the other; local builds fall back to the daemon's JDK.
 val packagingJdkHome = providers.gradleProperty("ferocast.packagingJdkHome")
 val effectivePackagingJdkHome = packagingJdkHome.orElse(providers.systemProperty("java.home"))
+
+// Optional native libmpv bundle: -Pferocast.nativeLibmpvDir=<dir with libmpv and its
+// shared dependencies>. scripts/build-native-libmpv.sh produces it. The bundle is staged
+// as classpath resources so the desktop app can extract it at runtime; without the
+// property the app falls back to a system libmpv or FEROCAST_MPV_LIBRARY.
+val nativeLibmpvDir = providers.gradleProperty("ferocast.nativeLibmpvDir")
+val nativePlatform = providers.gradleProperty("ferocast.nativePlatform").orElse(
+    providers.systemProperty("os.name").zip(providers.systemProperty("os.arch")) { os, arch ->
+        val osPart = when {
+            os.contains("win", ignoreCase = true) -> "windows"
+            os.contains("mac", ignoreCase = true) || os.contains("darwin", ignoreCase = true) -> "macos"
+            else -> "linux"
+        }
+        val archPart = when (arch.lowercase()) {
+            "amd64", "x86_64", "x86-64" -> "x86_64"
+            "aarch64", "arm64" -> "aarch64"
+            else -> arch.lowercase()
+        }
+        "$osPart-$archPart"
+    },
+)
+val nativeResourcesDir = layout.buildDirectory.dir("generated/nativeResources")
+val nativePlatformName = nativePlatform.get()
+
+/** Stages a platform native libmpv bundle as classpath resources with a hash manifest. */
+abstract class StageNativeLibmpv : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val source: ConfigurableFileCollection
+
+    @get:Input
+    abstract val nativePlatform: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val platformDir = outputDir.get().asFile.resolve("native/${nativePlatform.get()}")
+        platformDir.deleteRecursively()
+        platformDir.mkdirs()
+        val files = source.files.filter { it.isFile }.sortedBy { it.name }
+        files.forEach { file ->
+            file.copyTo(platformDir.resolve(file.name), overwrite = true)
+        }
+        val library = files.firstOrNull { it.name.startsWith("libmpv") || it.name.startsWith("mpv-") }
+            ?: files.firstOrNull() ?: return
+        val lines = buildList {
+            add("library=${library.name}")
+            files.forEach { file ->
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest(file.readBytes())
+                    .joinToString("") { "%02x".format(it) }
+                add("$digest ${file.name}")
+            }
+        }
+        platformDir.resolve("manifest.txt").writeText(lines.joinToString("\n", postfix = "\n"))
+    }
+}
+
+val stageNativeLibmpv = tasks.register<StageNativeLibmpv>("stageNativeLibmpv") {
+    nativeLibmpvDir.orNull?.let { path -> source.from(fileTree(rootProject.file(path))) }
+    nativePlatform.set(nativePlatformName)
+    outputDir.set(nativeResourcesDir)
+}
+
+sourceSets.main {
+    resources.srcDir(nativeResourcesDir)
+}
+tasks.named("processResources") {
+    dependsOn(stageNativeLibmpv)
+}
 
 compose.desktop {
     application {

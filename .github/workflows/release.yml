@@ -188,14 +188,17 @@ jobs:
           - os: ubuntu-latest
             task: packageAppImage
             asset: linux-x86_64.AppImage
+            native: linux-x86_64
           - os: windows-latest
             task: packageMsi
             asset: windows-amd64.msi
+            native: windows-x86_64
           - os: macos-15
             task: packageDmg
             asset: macos-arm64.dmg
+            native: macos-aarch64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
 
@@ -205,6 +208,62 @@ jobs:
           java-version: '21'
 
       - uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache native libmpv build
+        uses: actions/cache@v4
+        with:
+          path: |
+            _work/native/src
+            _work/native/build/${{ matrix.native }}
+          key: native-libmpv-${{ matrix.native }}-${{ hashFiles('scripts/build-native-libmpv.sh') }}
+
+      - name: Install native libmpv build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config nasm meson ninja-build \
+            libass-dev libplacebo-dev libvulkan-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            libcurl4-openssl-dev zlib1g-dev
+
+      - name: Install native libmpv build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install libass libplacebo nasm pkg-config curl meson ninja
+
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            make
+            git
+            python
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-meson
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-nasm
+            mingw-w64-x86_64-libass
+            mingw-w64-x86_64-libplacebo
+            mingw-w64-x86_64-curl
+
+      - name: Build native libmpv bundle (Linux/macOS)
+        if: runner.os != 'Windows'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            export PKG_CONFIG_PATH="$(brew --prefix curl)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          fi
+          bash scripts/build-native-libmpv.sh
+
+      - name: Build native libmpv bundle (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: bash scripts/build-native-libmpv.sh
 
       - name: Download appimagetool
         if: runner.os == 'Linux'
@@ -225,7 +284,7 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
-        run: bash ./gradlew -Pferocast.version="$VERSION" -Pferocast.versionCode="$VERSION_CODE" :desktopApp:${{ matrix.task }} --stacktrace
+        run: bash ./gradlew -Pferocast.version="$VERSION" -Pferocast.versionCode="$VERSION_CODE" -Pferocast.nativeLibmpvDir="_work/native/${{ matrix.native }}" :desktopApp:${{ matrix.task }} --stacktrace
 
       - name: Collect installer
         env:
