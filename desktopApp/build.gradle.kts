@@ -30,6 +30,8 @@ dependencies {
     implementation(libs.kotlinx.serializationJson)
 
     implementation(libs.compose.uiToolingPreview)
+
+    testImplementation(libs.junit)
 }
 
 // JDK used by jlink/jpackage. CI passes the arm64 JDK for one macOS app image

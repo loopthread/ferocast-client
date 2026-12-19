@@ -35,7 +35,7 @@ internal sealed interface MpvEvent {
  * The software render target is simple and works on every desktop target, but it is CPU-heavy.
  * An OpenGL render target can replace [renderFrame] later without changing the player UI.
  */
-internal class LibMpvPlayer : AutoCloseable {
+internal class LibMpvPlayer(options: Map<String, String> = emptyMap()) : AutoCloseable {
     private val lib = MpvLibraryLoader.load()
     private val apiLock = Any()
     private val renderLock = Any()
@@ -51,6 +51,9 @@ internal class LibMpvPlayer : AutoCloseable {
         val handle = lib.mpv_create() ?: throw MpvException("libmpv could not create a player instance")
         try {
             configureOptions(handle)
+            options.forEach { (name, value) ->
+                checkResult(handle, lib.mpv_set_option_string(handle, name, value), "setting option $name")
+            }
             checkResult(handle, lib.mpv_initialize(handle), "initializing libmpv")
             ctx = handle
             renderCtx = createRenderContext(handle)

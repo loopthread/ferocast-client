@@ -42,7 +42,12 @@ internal object NativeBundle {
         val platformRoot = File(File(System.getProperty("user.home"), ".ferocast/native"), platform)
         val targetDir = File(platformRoot, key)
         if (!File(targetDir, libraryName).isFile) {
-            extract(resourceDir, files, targetDir)
+            try {
+                extract(resourceDir, files, targetDir)
+            } catch (_: Exception) {
+                // A corrupt or incomplete bundle falls back to the system loader.
+                return null
+            }
         }
         // Drop bundles from earlier app versions; they can no longer be in use.
         platformRoot.listFiles()?.forEach { dir ->
@@ -74,8 +79,11 @@ internal object NativeBundle {
         val tempDir = Files.createTempDirectory(targetDir.parentFile.toPath(), "ferocast-native-").toFile()
         try {
             for ((name, expectedHash) in files) {
-                val bytes = readResource(resourceDir, name) ?: continue
-                if (sha256(bytes) != expectedHash) continue
+                val bytes = readResource(resourceDir, name)
+                    ?: throw IllegalStateException("Missing bundled native file $name")
+                if (sha256(bytes) != expectedHash) {
+                    throw IllegalStateException("Bundled native file $name failed its hash check")
+                }
                 val out = File(tempDir, name)
                 out.writeBytes(bytes)
                 makeExecutable(out)

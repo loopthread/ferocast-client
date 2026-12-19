@@ -284,7 +284,7 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
-        run: bash ./gradlew -Pferocast.version="$VERSION" -Pferocast.versionCode="$VERSION_CODE" -Pferocast.nativeLibmpvDir="_work/native/${{ matrix.native }}" :desktopApp:${{ matrix.task }} --stacktrace
+        run: bash ./gradlew -Pferocast.version="$VERSION" -Pferocast.versionCode="$VERSION_CODE" -Pferocast.nativeLibmpvDir="_work/native/${{ matrix.native }}" :desktopApp:test :desktopApp:${{ matrix.task }} --stacktrace
 
       - name: Collect installer
         env:
