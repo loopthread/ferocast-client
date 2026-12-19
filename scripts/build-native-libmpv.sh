@@ -209,7 +209,8 @@ if [ "$OS" = "macos" ]; then
     # Index Homebrew dylibs once so @rpath-only dependencies can still be found.
     BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
     BREW_DYLIB_INDEX="$BUILD/brew-dylibs.txt"
-    find "$BREW_PREFIX" -name '*.dylib' -type f > "$BREW_DYLIB_INDEX" 2>/dev/null || true
+    # Homebrew versioned dylibs are usually symlinks, so do not filter by -type f.
+    find "$BREW_PREFIX" -name '*.dylib' > "$BREW_DYLIB_INDEX" 2>/dev/null || true
 
     # Copy non-system dylib dependencies transitively. The runtime preloads each
     # bundled image by absolute path, so dyld matches them by their original
