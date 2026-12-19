@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/loopthread/ferocast-client/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **desktop:** bundle libass and libplacebo on Linux ([#35](https://github.com/loopthread/ferocast-client/issues/35)) ([919b527](https://github.com/loopthread/ferocast-client/commit/919b52718235e04a871d12d2c45c2fde23399508))
+
 ## [0.2.0](https://github.com/loopthread/ferocast-client/compare/v0.1.0...v0.2.0) (2026-12-19)
 
 
