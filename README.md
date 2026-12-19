@@ -52,7 +52,7 @@ The releases page also carries a moving `unstable` prerelease built from `main`,
 ## Platform notes
 
 - **Android TV:** navigate with the D-pad. Text fields enter edit mode when you press the center button. The theme is fixed to Ferocast Dark.
-- **Desktop:** in-app playback uses libmpv, with keyboard shortcuts (Space to play/pause, arrow keys to seek and change volume, M to mute) and fullscreen. **Open externally** remains available and creates a short-lived stream link; open it or copy it into an external player.
+- **Desktop:** in-app playback uses libmpv, with keyboard shortcuts (Space to play/pause, arrow keys to seek and change volume, M to mute) and fullscreen. **Open externally** remains available and creates a short-lived stream link; open it or copy it into an external player. On Linux, playback also needs `libass` and `libplacebo` installed by the distribution.
 - **iOS:** in-app playback covers MP4/M4V/MOV files, HLS playlists (`.m3u8`/`.m3u`), and TS/M2TS files; other files show **Open externally** instead of in-app play. In-app updates are not available; the update card opens the releases page.
 - **Updates:** the client checks the public GitHub Releases for `loopthread/ferocast-client`. Use the card in **Settings**, or wait for the launch check.
 
